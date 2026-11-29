@@ -29,6 +29,7 @@ describe('performancePanelUi', () => {
       optionsPnlOpen: false,
       optionsByUnderlyingOpen: false,
       tradeLogKindFilter: 'all',
+      returnChartMode: 'value',
     })
   })
 
@@ -37,11 +38,13 @@ describe('performancePanelUi', () => {
       optionsPnlOpen: true,
       optionsByUnderlyingOpen: false,
       tradeLogKindFilter: 'wires',
+      returnChartMode: 'twr',
     })
     savePerformanceOptionsUi('book-b', {
       optionsPnlOpen: false,
       optionsByUnderlyingOpen: true,
       tradeLogKindFilter: 'options',
+      returnChartMode: 'value',
     })
     expect(loadPerformanceOptionsUi('book-a').optionsPnlOpen).toBe(true)
     expect(loadPerformanceOptionsUi('book-a').tradeLogKindFilter).toBe('wires')

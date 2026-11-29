@@ -83,6 +83,7 @@ describe('teachings registry', () => {
       'portfolio.goal',
     ])
     expect(getGuideAncestors('portfolio.cash').map((g) => g.id)).toEqual(['portfolio'])
+    expect(getGuide('portfolio.cash')?.body).toContain('Current cash (Cash tab)')
     expect(getGuide('portfolio.positions')?.body).toContain('Units held')
     expect(getGuide('portfolio.performance')?.body).toContain('Whole portfolio')
     expect(getGuide('portfolio.performance')?.body).toContain('TWR')
@@ -91,7 +92,8 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.performance')?.body).toContain('full NAV')
     expect(getGuide('portfolio.performance')?.body).toContain('collapsed')
     expect(getGuide('portfolio.performance')?.body).toContain('Total deposits')
-    expect(getGuide('portfolio.performance')?.body).toContain('**Cash**')
+    expect(getGuide('portfolio.performance')?.body).toContain('Current cash (Cash tab)')
+    expect(getGuide('portfolio.performance')?.body).toContain('"wires"')
     expect(getGuide('portfolio.performance')?.body).toContain('All | Equities | Options | Wires')
     expect(getGuide('portfolio.performance')?.body).not.toContain('Wire transfers (TWR)')
     expect(getGuide('portfolio.performance')?.body).toContain('Trade log')

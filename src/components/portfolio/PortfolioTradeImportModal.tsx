@@ -1,5 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
-import type { SavedPortfolio, SavedScenario } from '../../types'
+import type {
+  PortfolioExternalCashState,
+  SavedPortfolio,
+  SavedScenario,
+} from '../../types'
+import {
+  extractWiresFromExportJson,
+  mergeImportedWires,
+} from '../../lib/portfolioTradesExport'
 import {
   appendPortfolioTrades,
   buildTradeImportPreview,
@@ -15,8 +23,10 @@ type Props = {
   portfolio: SavedPortfolio
   scenarios: SavedScenario[]
   tradesState: PortfolioTradesState
+  externalCashState: PortfolioExternalCashState
   onClose: () => void
   onApply: (next: PortfolioTradesState) => boolean
+  onApplyExternalCash: (next: PortfolioExternalCashState) => boolean
 }
 
 export function PortfolioTradeImportModal({
@@ -24,8 +34,10 @@ export function PortfolioTradeImportModal({
   portfolio,
   scenarios,
   tradesState,
+  externalCashState,
   onClose,
   onApply,
+  onApplyExternalCash,
 }: Props) {
   const [draft, setDraft] = useState('')
   const [duplicatePolicy, setDuplicatePolicy] = useState<TradeDuplicatePolicy>('skip')
@@ -41,6 +53,11 @@ export function PortfolioTradeImportModal({
     () => tradesForPortfolio(tradesState, portfolio.id),
     [tradesState, portfolio.id],
   )
+
+  const wireRowsInDraft = useMemo(() => {
+    if (!draft.trim() || formatHint === 'csv') return [] as unknown[]
+    return extractWiresFromExportJson(draft)
+  }, [draft, formatHint])
 
   const preview: TradeImportPreview | null = useMemo(() => {
     if (!draft.trim()) return null
@@ -83,15 +100,25 @@ export function PortfolioTradeImportModal({
   }
 
   const handleImport = () => {
-    if (!preview || preview.valid.length === 0) return
-    const { state, imported } = appendPortfolioTrades(
-      tradesState,
-      preview,
-      portfolio.id,
-      duplicatePolicy,
-    )
-    if (imported === 0) return
-    if (onApply(state)) resetAndClose()
+    let ok = false
+    if (preview && preview.valid.length > 0) {
+      const { state, imported } = appendPortfolioTrades(
+        tradesState,
+        preview,
+        portfolio.id,
+        duplicatePolicy,
+      )
+      if (imported > 0) ok = onApply(state) || ok
+    }
+    if (wireRowsInDraft.length > 0) {
+      const { state: wireState, imported: wireImported } = mergeImportedWires(
+        externalCashState,
+        wireRowsInDraft,
+        portfolio.id,
+      )
+      if (wireImported > 0) ok = onApplyExternalCash(wireState) || ok
+    }
+    if (ok) resetAndClose()
   }
 
   const dupCount =
@@ -135,7 +162,8 @@ export function PortfolioTradeImportModal({
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
           <p className="text-xs text-white/50">
             Append to <span className="text-white/80">{portfolio.name}</span>. JSON{' '}
-            <code className="text-emerald-300/80">trades[]</code> or CSV with headers{' '}
+            <code className="text-emerald-300/80">trades[]</code>, optional{' '}
+            <code className="text-emerald-300/80">wires[]</code> (Performance export), or CSV with headers{' '}
             <code className="text-emerald-300/80">
               symbol,side,tradeDate,shares,price
             </code>
@@ -252,6 +280,13 @@ export function PortfolioTradeImportModal({
               ) : null}
             </div>
           ) : null}
+          {wireRowsInDraft.length > 0 ? (
+            <p className="text-xs text-violet-200/80">
+              {wireRowsInDraft.length} wire row
+              {wireRowsInDraft.length === 1 ? '' : 's'} in file (appends new ids; skips duplicate
+              wire ids on this book).
+            </p>
+          ) : null}
         </div>
         <div className="flex gap-2 border-t border-white/10 px-4 py-3">
           <button type="button" className="btn-ghost flex-1" onClick={resetAndClose}>
@@ -260,7 +295,9 @@ export function PortfolioTradeImportModal({
           <button
             type="button"
             className="btn-primary flex-1"
-            disabled={!preview || importableCount === 0}
+            disabled={
+              (preview == null || importableCount === 0) && wireRowsInDraft.length === 0
+            }
             onClick={handleImport}
           >
             Import

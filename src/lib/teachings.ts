@@ -1069,7 +1069,7 @@ In **Settings → Portfolio cash**, choose **Separate per portfolio** (default) 
 
 ### Cash & deposits
 
-- **Opening row** — current cash (this calendar year); cannot be removed
+- **Opening row** — **Current cash (opening)** for this calendar year (cannot be removed). **Performance → Activity** shows the same amount as **Current cash (Cash tab)**. It is **not** Performance wire totals or trade-ledger settlement cash.
 - **+ Deposit** — explicit year rows: **Fixed** amount or **% of net surplus** from a linked Budget scenario (needs FX when surplus is CHF and book is USD)
 - **Perpetual yearly** — after the last explicit deposit year, repeat a fixed or surplus-linked amount each year
 - **Copy cash…** — per-portfolio mode only: push opening + deposits + perpetual row to other books
@@ -1279,7 +1279,7 @@ The header **select** switches **equity** scope only (**Whole portfolio** or one
 
 ### Stats blocks
 
-- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Cash** shows today’s derived settlement cash (same leg as **Value** on the return chart). When wires are logged, **Total deposits** and **Total withdrawals** appear here too (not implied top-ups). The section shows when there are trades **or** wires.
+- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Current cash (Cash tab)** matches the Cash tab summary **Current cash** (opening row), not **Cash after year** and not Performance settlement cash. When wires are logged, **Total deposits** and **Total withdrawals** (Performance wire log only; not implied top-ups) appear here too. The section shows when there are trades **or** wires.
 - **Position** (single ticker) — ledger shares, average cost / breakeven, gross buys, sell proceeds, % sold, open cost basis, current value
 - **TWR** — time-weighted return **per ticker** from daily price history (lazy fetch, shared cache with Comparables); shows **Unavailable** when history cannot cover the holding window
 
@@ -1301,7 +1301,7 @@ When open **equity** shares are marked from cached **price history** instead of 
 
 ### Return progression
 
-Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the scoped book from the first trade through today (equities and options). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
+Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggle (default **Value**, remembered per book) tracks the scoped book from the first trade through today (equities and options). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
 
 ### Chart modes
 
@@ -1337,9 +1337,27 @@ When the book has option trades, an **Options P/L** block (amber panel) shows **
 
 ### Bulk import, export, clear
 
-- **Export** — downloads all trades on the **current book** as JSON (round-trippable with **Import**; includes **currency**)
+- **Export** — downloads all trades on the **current book** as JSON (round-trippable with **Import**; includes **currency**). When the book has Performance wires, the file also includes a **wires** array (same shape as below). Implied TWR top-ups are **not** exported.
 - **Clear** — removes every trade on this book after confirm (export first if you need backup)
-- **Import** — paste JSON or upload **.json** / **.csv**; preview lists rows (incl. **currency**), valid / invalid counts, book reassignment, and duplicates before you confirm. Import **appends** to the **current book** only. Equity rows **auto-link** to a position when the ticker matches exactly one row (same rules as manual saves); optional **holdingId** in the file is kept when valid on this book
+- **Import** — paste JSON or upload **.json** / **.csv**; preview lists rows (incl. **currency**), valid / invalid counts, book reassignment, and duplicates before you confirm. Import **appends** to the **current book** only. Equity rows **auto-link** to a position when the ticker matches exactly one row (same rules as manual saves); optional **holdingId** in the file is kept when valid on this book. JSON exports may include **wires**; those rows append to the Performance wire log (skip duplicate wire **id** on this book).
+
+**Wires in Performance export JSON** (not Cash-tab deposits):
+
+\`\`\`json
+"wires": [
+  {
+    "id": "uuid",
+    "portfolioId": "book-uuid",
+    "flowDate": "2024-01-15",
+    "direction": "deposit",
+    "amount": 10000,
+    "currency": "USD",
+    "note": "optional"
+  }
+]
+\`\`\`
+
+Full app **Export** also stores all wires under \`portfolioExternalCash.flows\` in the save file.
 
 **JSON** — array of trades or \`{ "trades": [ … ] }\`:
 
