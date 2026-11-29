@@ -69,6 +69,42 @@ export function externalCashSignedInDisplay(
   return flow.direction === 'deposit' ? amt : -amt
 }
 
+export type ExternalWireTotals = {
+  totalDeposits: number
+  totalWithdrawals: number
+  net: number
+}
+
+/** Book wire sums in display currency (deposits and withdrawals as positive magnitudes). */
+export function summarizeExternalWireTotals(
+  flows: readonly PortfolioExternalCashFlow[],
+  perfCtx: PerfDisplayContext,
+): ExternalWireTotals {
+  let totalDeposits = 0
+  let totalWithdrawals = 0
+  for (const f of flows) {
+    const signed = externalCashSignedInDisplay(f, perfCtx)
+    if (signed >= 0) totalDeposits += signed
+    else totalWithdrawals += -signed
+  }
+  return { totalDeposits, totalWithdrawals, net: totalDeposits - totalWithdrawals }
+}
+
+/** Signed wires strictly before a calendar date (display currency). */
+export function externalWireNetBeforeDate(
+  flows: readonly PortfolioExternalCashFlow[],
+  beforeDate: string,
+  perfCtx: PerfDisplayContext,
+): number {
+  let sum = 0
+  for (const f of flows) {
+    if (f.flowDate < beforeDate) {
+      sum += externalCashSignedInDisplay(f, perfCtx)
+    }
+  }
+  return sum
+}
+
 export function externalCfByDate(
   flows: readonly PortfolioExternalCashFlow[],
   perfCtx: PerfDisplayContext,

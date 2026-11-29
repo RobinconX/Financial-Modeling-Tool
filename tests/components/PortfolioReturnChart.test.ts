@@ -8,6 +8,7 @@ import {
   chartTimeForTradeDate,
   formatReturnChartTimeTick,
   progressionPctChartValue,
+  returnChartMoneyDomain,
   resolveReturnChartTooltipRow,
   resolveReturnChartTooltipState,
   returnChartXAxisTickLabels,
@@ -327,6 +328,52 @@ describe('ReturnProgressionTooltip', () => {
     expect(twrText).toContain('Net invested')
     expect(twrText).toContain('Return')
     expect(twrText).toContain('Portfolio value')
+  })
+})
+
+describe('returnChartMoneyDomain', () => {
+  it('uses the shared range of portfolio value and net invested in value mode', () => {
+    const rows = [
+      {
+        date: '2024-01-01',
+        time: 0,
+        value: 12_000,
+        valuePos: 12_000,
+        valueNeg: null,
+        netInvested: 10_000,
+        portfolioValueMoney: 12_000,
+      },
+      {
+        date: '2024-01-02',
+        time: 1,
+        value: 11_000,
+        valuePos: 11_000,
+        valueNeg: null,
+        netInvested: 10_000,
+        portfolioValueMoney: 11_000,
+      },
+    ]
+    const domain = returnChartMoneyDomain(rows, 'value', true)
+    expect(domain).toBeDefined()
+    expect(domain![0]).toBeLessThanOrEqual(10_000)
+    expect(domain![1]).toBeGreaterThanOrEqual(12_000)
+  })
+
+  it('includes negative net invested in the money domain', () => {
+    const rows = [
+      {
+        date: '2024-01-01',
+        time: 0,
+        value: 5000,
+        valuePos: 5000,
+        valueNeg: null,
+        netInvested: -2000,
+        portfolioValueMoney: 5000,
+      },
+    ]
+    const domain = returnChartMoneyDomain(rows, 'twr', true)
+    expect(domain![0]).toBeLessThanOrEqual(-2000)
+    expect(domain![1]).toBeGreaterThanOrEqual(5000)
   })
 })
 

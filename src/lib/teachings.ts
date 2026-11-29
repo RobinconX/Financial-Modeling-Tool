@@ -1262,6 +1262,8 @@ The **Performance** tab is an **executed trade ledger** (equities and **listed o
 
 Use **Edit** or **Delete** on any row in the trade log. When a trade was saved with a **holdingId** link, expand the log to see **Position** and jump to that row in **Positions**.
 
+The **Trade log** also lists each logged **deposit** and **withdrawal** (Wire transfers) on its flow date, sorted with trades — labeled **Deposit** or **Withdrawal**, amount in display currency, optional **note**. Wire rows are read-only here (edit under **Wire transfers**); they do not change trade stats or TWR math. **Implied** settlement-cash top-ups stay only under Wire transfers, not in the log.
+
 ### Scope
 
 The header **select** switches **equity** scope only (**Whole portfolio** or one stock ticker). **Options** are always summarized in **Options P/L (whole book)** below the return chart — not in the scope dropdown.
@@ -1275,7 +1277,7 @@ The header **select** switches **equity** scope only (**Whole portfolio** or one
 
 ### Stats blocks
 
-- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope
+- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. When the book has **Wire transfers**, **Total deposits** and **Total withdrawals** (display currency, same FX as wires) appear here too. The section shows when there are trades **or** wires.
 - **Position** (single ticker) — ledger shares, average cost / breakeven, gross buys, sell proceeds, % sold, open cost basis, current value
 - **TWR** — time-weighted return **per ticker** from daily price history (lazy fetch, shared cache with Comparables); shows **Unavailable** when history cannot cover the holding window
 
@@ -1309,7 +1311,7 @@ Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the
 
 ### Net invested overlay
 
-**Net invested** is its own toggle beside **Trades** (not inside the **TWR | Value** group). It works in **both** modes. When on, the chart draws cumulative **Net invested** as a filled area plus line on a **right-hand money axis**; the left axis stays TWR **%** or **Value** money.
+**Net invested** is its own toggle beside **Trades** (not inside the **TWR | Value** group). It works in **both** modes. When on, the chart draws cumulative **Net invested** as a filled area plus line. In **Value** mode it shares the **left money axis** with portfolio value (one scale). In **TWR** mode the left axis stays **%**; the right money axis uses the **same dollar range** as portfolio value and net invested on screen (not a separate auto-scale on net invested alone).
 
 With **Wire transfers** logged, **Net invested** = cumulative external wires (deposits minus withdrawals) in display currency — same ledger as the wire table, stepped on each flow date (**ECB trade-date FX** when loaded). It is **not** buy notionals minus sell proceeds.
 
