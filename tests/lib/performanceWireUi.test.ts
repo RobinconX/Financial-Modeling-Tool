@@ -16,6 +16,7 @@ describe('wire UX consolidation', () => {
     expect(body).toContain('All | Equities | Options | Wires')
     expect(body).toContain('Equity**, **Option**, or **Wire**')
     expect(body).not.toContain('Wire transfers (TWR)')
-    expect(body).toContain('Implied TWR cash top-ups')
+    expect(body).toContain('Implied')
+    expect(body).toContain('implied top-ups list')
   })
 })
