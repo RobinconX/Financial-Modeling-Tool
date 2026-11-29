@@ -35,7 +35,6 @@ import {
   tradesMatchingPerformanceScope,
 } from '../../lib/portfolioOptionsPerformance'
 import { equityHistorySymbolsFromTrades } from '../../lib/equityHistorySymbols'
-import { portfolioChartNowDisplayValue } from '../../lib/portfolio'
 import {
   buildFullReturnProgression,
   twrResultFromProgression,
@@ -470,17 +469,6 @@ export function PortfolioPerformancePanel({
   )
 
   const asOfDate = todayIsoDate()
-
-  const chartNowValue = useMemo(() => {
-    if (scopeSymbol) return null
-    return portfolioChartNowDisplayValue(
-      portfolio,
-      scenarios,
-      displayCurrency,
-      usdToChf ?? null,
-      currentYear,
-    )
-  }, [scopeSymbol, portfolio, scenarios, displayCurrency, usdToChf, currentYear])
 
   const summary = useMemo(
     () =>
@@ -1234,8 +1222,6 @@ export function PortfolioPerformancePanel({
             usdToChf={usdToChf}
             onModeChange={setReturnChartMode}
             impliedCashTopUpCount={returnProgression.impliedCashTopUps?.length ?? 0}
-            chartLiveDay={scopeSymbol ? null : asOfDate}
-            chartNowValue={chartNowValue}
           />
         </section>
       ) : null}

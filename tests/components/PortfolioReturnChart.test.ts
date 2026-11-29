@@ -427,14 +427,15 @@ describe('chartPortfolioValueMoney', () => {
       date: '2024-01-01',
       positionsNav: 500,
       fullNavEod: 1200,
+      chartTabValue: 10_500,
       netInvested: null,
       totalPnl: null,
       returnPct: null,
       twrPct: null,
       mwrCumPct: null,
     }
-    expect(chartPortfolioValueMoney(p)).toBe(1200)
-    expect(progressionPctChartValue(p, 'value')).toBe(1200)
+    expect(chartPortfolioValueMoney(p)).toBe(10_500)
+    expect(progressionPctChartValue(p, 'value')).toBe(10_500)
   })
 })
 

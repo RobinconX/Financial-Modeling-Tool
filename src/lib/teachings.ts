@@ -1307,7 +1307,7 @@ Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the
 
 > **CSV (MVP):** paste flowDate,direction,amount,currency under wire transfers. Full IBKR cash-import is later.
 
-- **Value** — absolute **full NAV** mark-to-market each day in display currency when wires exist (same positions + settlement cash as TWR). Without wires, Value stays **positions-only** (approximate mode). Options use **intrinsic value** from **underlying** daily closes when history is needed (no OCC price history). Internal trades do **not** step Value — only marks and external wires/withdrawals do. On **today** (whole-book scope), the **Portfolio value** line and tooltip use the same total as the Chart tab **Now** bar: **opening cash** plus live **Positions** marks — not derived wire cash or trade-ledger marks on that single day.
+- **Value** — each day shows the same portfolio total as the Chart tab: **opening cash** plus **Positions** marks (live marks on today, year marks on past dates). It does not add wire settlement cash or trade-ledger marks. TWR still uses its own full-NAV math when wires exist.
 
 ### Net invested overlay
 

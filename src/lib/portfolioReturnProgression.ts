@@ -3,6 +3,7 @@ import type { PriceHistoryPoint } from './priceHistory'
 import { isOccSymbol, parseOccSymbol } from './optionContract'
 import type { PerfDisplayContext } from './portfolioTradeFx'
 import { externalCfByDate, externalWireNetBeforeDate } from './portfolioExternalCash'
+import { portfolioChartTabValueDisplayOnDate } from './portfolio'
 import { stepDerivedCashWithImplied } from './portfolioDerivedCash'
 import { tradeDayNetCashFlow } from './portfolioReturnMetrics'
 import {
@@ -191,6 +192,7 @@ export function buildFullReturnProgression(
     historiesBySymbol,
     asOfDate = todayIsoDate(),
     perfCtx,
+    currentYear = new Date().getFullYear(),
     externalFlows = [],
   } = input
 
@@ -348,10 +350,21 @@ export function buildFullReturnProgression(
     const chartNetInvested =
       twrMethod === 'external' ? runningWireNet : runningTradeNet
 
+    const chartTabValue = portfolioChartTabValueDisplayOnDate(
+      portfolio,
+      scenarios,
+      date,
+      liveDay,
+      perfCtx.displayCurrency,
+      perfCtx.usdToChf,
+      currentYear,
+    )
+
     points.push({
       date,
       positionsNav: navEod,
       fullNavEod: twrMethod === 'external' ? fullNavEod : null,
+      chartTabValue,
       netInvested: chartNetInvested,
       twrPct,
       totalPnl: null,

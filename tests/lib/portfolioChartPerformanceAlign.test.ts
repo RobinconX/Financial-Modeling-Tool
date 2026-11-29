@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   portfolioChartNowDisplayValue,
-  portfolioNowUsd,
+  portfolioChartTabValueDisplayOnDate,
 } from '../../src/lib/portfolio'
 import { buildFullReturnProgression } from '../../src/lib/portfolioReturnProgression'
-import {
-  chartPortfolioValueMoney,
-} from '../../src/components/portfolio/PortfolioReturnChart'
+import { chartPortfolioValueMoney } from '../../src/components/portfolio/PortfolioReturnChart'
+import { todayIsoDate } from '../../src/lib/portfolioTrades'
 import type { PortfolioExternalCashFlow, PortfolioTrade } from '../../src/types'
 import type { PerfDisplayContext } from '../../src/lib/portfolioTradeFx'
 import { newPortfolio } from '../../src/lib/portfolio'
@@ -17,8 +16,8 @@ const perfCtx: PerfDisplayContext = {
   quoteCurrencyBySymbol: {},
 }
 
-describe('Performance Value vs Chart Now', () => {
-  it('matches chart Now on the live day when chart alignment is applied', () => {
+describe('Performance Value vs Chart tab value', () => {
+  it('matches Chart tab on today and on a past progression day', () => {
     const portfolio = {
       ...newPortfolio('Align'),
       id: 'p1',
@@ -77,6 +76,7 @@ describe('Performance Value vs Chart Now', () => {
       ],
     }
     const asOf = '2024-03-05'
+    const liveDay = todayIsoDate()
     const r = buildFullReturnProgression({
       trades,
       portfolio,
@@ -85,15 +85,39 @@ describe('Performance Value vs Chart Now', () => {
       asOfDate: asOf,
       perfCtx,
       externalFlows: wires,
+      currentYear: 2024,
     })
-    const chartNow = portfolioChartNowDisplayValue(portfolio, [], 'USD', null, 2024)
-    expect(portfolioNowUsd(portfolio, [], 2024)).toBe(10_000)
-    expect(chartNow).toBe(10_000)
+    const past = r.points.find((p) => p.date === '2024-02-01')!
+    const pastExpected = portfolioChartTabValueDisplayOnDate(
+      portfolio,
+      [],
+      '2024-02-01',
+      liveDay,
+      'USD',
+      null,
+      2024,
+    )
+    expect(past.chartTabValue).toBeCloseTo(pastExpected, 4)
+    expect(chartPortfolioValueMoney(past)).toBeCloseTo(pastExpected, 4)
+
     const last = r.points.at(-1)!
-    expect(last.date).toBe(asOf)
-    expect(last.fullNavEod).not.toBeCloseTo(chartNow, 0)
-    expect(
-      chartPortfolioValueMoney(last, { liveDay: asOf, chartNowValue: chartNow }),
-    ).toBeCloseTo(chartNow, 4)
+    const asOfExpected = portfolioChartTabValueDisplayOnDate(
+      portfolio,
+      [],
+      asOf,
+      liveDay,
+      'USD',
+      null,
+      2024,
+    )
+    expect(last.chartTabValue).toBeCloseTo(asOfExpected, 4)
+    expect(chartPortfolioValueMoney(last)).toBeCloseTo(asOfExpected, 4)
+
+    if (asOf === liveDay) {
+      expect(asOfExpected).toBeCloseTo(
+        portfolioChartNowDisplayValue(portfolio, [], 'USD', null, 2024),
+        4,
+      )
+    }
   })
 })

@@ -1276,6 +1276,49 @@ export function portfolioNowUsd(
   return total
 }
 
+/**
+ * Chart tab portfolio total in USD for a calendar day: opening cash plus
+ * Positions marks (live marks on today, year grid marks on past dates).
+ */
+export function portfolioChartTabValueUsdOnDate(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  isoDate: string,
+  liveDay: string,
+  currentYear = new Date().getFullYear(),
+): number {
+  const cash = getOpeningCash(portfolio)
+  const year = Number(isoDate.slice(0, 4))
+  const byId = new Map(scenarios.map((s) => [s.id, s]))
+  let equity = 0
+  for (const h of portfolio.holdings) {
+    const scenario =
+      h.scenarioId && !h.manualOnly ? (byId.get(h.scenarioId) ?? null) : null
+    const v =
+      isoDate === liveDay
+        ? holdingLiveValue(h, scenario, [], currentYear)
+        : holdingValueAtYear(h, scenario, [], year, currentYear, 0)
+    if (v != null && Number.isFinite(v)) equity += v
+  }
+  return cash + equity
+}
+
+export function portfolioChartTabValueDisplayOnDate(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  isoDate: string,
+  liveDay: string,
+  displayCurrency: DisplayCurrency,
+  usdToChf: number | null,
+  currentYear = new Date().getFullYear(),
+): number {
+  return toDisplay(
+    portfolioChartTabValueUsdOnDate(portfolio, scenarios, isoDate, liveDay, currentYear),
+    displayCurrency,
+    usdToChf,
+  )
+}
+
 /** Chart tab Now bar total in display currency (opening cash + live holding marks). */
 export function portfolioChartNowDisplayValue(
   portfolio: SavedPortfolio,
@@ -1284,10 +1327,15 @@ export function portfolioChartNowDisplayValue(
   usdToChf: number | null,
   currentYear = new Date().getFullYear(),
 ): number {
-  return toDisplay(
-    portfolioNowUsd(portfolio, scenarios, currentYear),
+  const liveDay = new Date().toISOString().slice(0, 10)
+  return portfolioChartTabValueDisplayOnDate(
+    portfolio,
+    scenarios,
+    liveDay,
+    liveDay,
     displayCurrency,
     usdToChf,
+    currentYear,
   )
 }
 

@@ -94,6 +94,7 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.performance')?.body).toContain('Trade log')
     expect(getGuide('portfolio.performance')?.body).toContain('Deposit')
     expect(getGuide('portfolio.performance')?.body).toContain('Chart tab')
+    expect(getGuide('portfolio.performance')?.body).toContain('opening cash')
     expect(getGuide('portfolio.performance')?.body).toContain('peak net invested capital')
     expect(getGuide('portfolio.performance')?.body).toContain('Trade cash flows')
     expect(getGuide('portfolio.performance')?.body).toContain('amber banner')

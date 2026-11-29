@@ -18,11 +18,13 @@ export function progressionYOnDate(
   const yFromPoint = (p: ReturnProgressionPoint): number | null => {
     if (mode === 'value') {
       const nav =
-        p.fullNavEod != null
-          ? p.fullNavEod
-          : p.positionsNav != null
-            ? p.positionsNav
-            : p.totalPnl
+        p.chartTabValue != null
+          ? p.chartTabValue
+          : p.fullNavEod != null
+            ? p.fullNavEod
+            : p.positionsNav != null
+              ? p.positionsNav
+              : p.totalPnl
       return progressionMoneyValue(nav)
     }
     if (mode === 'twr') return p.twrPct != null ? p.twrPct * 100 : null
@@ -33,6 +35,7 @@ export function progressionYOnDate(
     date,
     positionsNav: null,
     fullNavEod: null,
+    chartTabValue: null,
     netInvested: null,
     totalPnl: null,
     returnPct: null,
