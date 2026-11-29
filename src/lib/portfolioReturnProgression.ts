@@ -2,7 +2,7 @@ import type { PortfolioExternalCashFlow, PortfolioTrade, SavedPortfolio, SavedSc
 import type { PriceHistoryPoint } from './priceHistory'
 import { isOccSymbol, parseOccSymbol } from './optionContract'
 import type { PerfDisplayContext } from './portfolioTradeFx'
-import { externalCfByDate } from './portfolioExternalCash'
+import { externalCfByDate, externalWireNetBeforeDate } from './portfolioExternalCash'
 import { stepDerivedCashWithImplied } from './portfolioDerivedCash'
 import { tradeDayNetCashFlow } from './portfolioReturnMetrics'
 import {
@@ -230,7 +230,10 @@ export function buildFullReturnProgression(
   let prevFullNav: number | null = null
   let derivedCash = 0
   let runningTradeNet = 0
-  let runningWireNet = 0
+  let runningWireNet =
+    twrMethod === 'external' && perfCtx
+      ? externalWireNetBeforeDate(bookFlows, firstTrade, perfCtx)
+      : 0
   const impliedCashTopUps: TwrImpliedCashTopUp[] = []
   let date = firstTrade
   while (date <= asOfDate) {

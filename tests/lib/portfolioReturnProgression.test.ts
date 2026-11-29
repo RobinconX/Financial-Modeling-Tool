@@ -277,4 +277,35 @@ describe('buildFullReturnProgression', () => {
     expect(beforeSell?.fullNavEod).toBeCloseTo(1000, 4)
     expect(sellDay?.fullNavEod).toBeCloseTo(1000, 4)
   })
+
+  it('seeds net invested from wires before the first trade date', () => {
+    const trades = [buy('AAPL', '2024-03-01', 10, 100)]
+    const wires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w1',
+        portfolioId: 'p1',
+        flowDate: '2024-01-15',
+        amount: 15_000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+    ]
+    const histories = {
+      AAPL: [
+        { date: '2024-03-01', close: 100 },
+        { date: '2024-03-02', close: 100 },
+      ],
+    }
+    const r = buildFullReturnProgression({
+      trades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: histories,
+      asOfDate: '2024-03-02',
+      perfCtx,
+      externalFlows: wires,
+    })
+    const firstPoint = r.points.find((p) => p.date === '2024-03-01')
+    expect(firstPoint?.netInvested).toBeCloseTo(15_000, 4)
+  })
 })

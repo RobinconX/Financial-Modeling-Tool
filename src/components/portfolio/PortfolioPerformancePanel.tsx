@@ -81,6 +81,10 @@ import {
   externalCfByDate,
   externalFlowsForPortfolio,
 } from '../../lib/portfolioExternalCash'
+import {
+  buildPerformanceLogRows,
+  summarizeExternalWireTotals,
+} from '../../lib/performanceTradeLog'
 import { computeDerivedCashReconciliation } from '../../lib/portfolioDerivedCash'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 import { cashTabBalanceDisplayAsOf } from '../../lib/portfolioCashTab'
@@ -563,6 +567,21 @@ export function PortfolioPerformancePanel({
     [externalCashState, portfolio.id],
   )
 
+  const wireTotals = useMemo(
+    () => summarizeExternalWireTotals(bookExternalFlows, perfCtx),
+    [bookExternalFlows, perfCtx],
+  )
+
+  const performanceLogRows = useMemo(
+    () => buildPerformanceLogRows(scopedTrades, bookExternalFlows, perfCtx),
+    [scopedTrades, bookExternalFlows, perfCtx],
+  )
+
+  const performanceLogHasWireNote = useMemo(
+    () => bookExternalFlows.some((f) => f.note?.trim()),
+    [bookExternalFlows],
+  )
+
   const wireCashReconciliation = useMemo(() => {
     if (bookExternalFlows.length === 0 || progressionTrades.length === 0) return null
     const byDate = externalCfByDate(bookExternalFlows, perfCtx)
@@ -1011,6 +1030,18 @@ export function PortfolioPerformancePanel({
       value: fmt(peakPortfolio.peakValue),
       fxApprox: perfFxWarningActive && metricUsesTradeDateFx('peakPortfolioValue'),
     })
+    if (bookExternalFlows.length > 0) {
+      rows.push({
+        label: 'Total deposits',
+        value: fmt(wireTotals.totalDeposits),
+        fxApprox: perfFxWarningActive,
+      })
+      rows.push({
+        label: 'Total withdrawals',
+        value: fmt(wireTotals.totalWithdrawals),
+        fxApprox: perfFxWarningActive,
+      })
+    }
     return rows
   }, [
     activityStats,
@@ -1021,6 +1052,9 @@ export function PortfolioPerformancePanel({
     displayCurrency,
     openMetric,
     perfFxWarningActive,
+    bookExternalFlows.length,
+    wireTotals.totalDeposits,
+    wireTotals.totalWithdrawals,
   ])
 
   const holdingRows = useMemo(() => {
@@ -1156,7 +1190,7 @@ export function PortfolioPerformancePanel({
         <PerformanceFxWarningsBanner warnings={tradeFxWarnings} />
       ) : null}
 
-      {scopedTrades.length > 0 ? (
+      {scopedTrades.length > 0 || bookExternalFlows.length > 0 ? (
         <section className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
           <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
             Activity
@@ -1467,13 +1501,13 @@ export function PortfolioPerformancePanel({
             ▸
           </span>
           Trade log
-          {scopedTrades.length > 0 ? (
+          {performanceLogRows.length > 0 ? (
             <span className="font-normal normal-case tracking-normal text-white/40">
-              ({scopedTrades.length})
+              ({performanceLogRows.length})
             </span>
           ) : null}
         </button>
-        {scopedTrades.length === 0 ? (
+        {performanceLogRows.length === 0 ? (
           <p className="text-sm text-white/40">
             No trades yet. Use **+ Trade** or paste trades into your save file under{' '}
             <code className="text-emerald-300/80">portfolioTrades</code>.
@@ -1492,6 +1526,9 @@ export function PortfolioPerformancePanel({
                   <th className="px-3 py-2 text-left font-medium">Ccy</th>
                   <th className="px-3 py-2 text-right font-medium">Price</th>
                   <th className="px-3 py-2 text-right font-medium">Fees</th>
+                  {performanceLogHasWireNote ? (
+                    <th className="px-3 py-2 text-left font-medium">Note</th>
+                  ) : null}
                   {tradeLogHasPositionLink ? (
                     <th className="px-3 py-2 text-left font-medium">Position</th>
                   ) : null}
@@ -1499,81 +1536,122 @@ export function PortfolioPerformancePanel({
                 </tr>
               </thead>
               <tbody>
-                {[...scopedTrades]
-                  .sort((a, b) => b.tradeDate.localeCompare(a.tradeDate))
-                  .map((t) => (
-                    <tr key={t.id} className="border-t border-white/5">
-                      <td className="px-3 py-2 tabular-nums text-white/80">{t.tradeDate}</td>
+                {performanceLogRows.map((row) =>
+                  row.kind === 'wire' ? (
+                    <tr key={`wire-${row.flow.id}`} className="border-t border-white/5">
+                      <td className="px-3 py-2 tabular-nums text-white/80">{row.sortDate}</td>
                       {!scopeSymbol ? (
-                        <td className="px-3 py-2 font-medium text-white">
-                          {t.instrument === 'option'
-                            ? (() => {
-                                const c = parseOccSymbol(t.symbol)
-                                return c ? optionLabel(c) : t.symbol
-                              })()
-                            : t.symbol}
-                        </td>
+                        <td className="px-3 py-2 text-xs text-violet-200/75">Wire</td>
                       ) : null}
-                      <td className="px-3 py-2 capitalize">
+                      <td className="px-3 py-2">
                         <span
                           className={
-                            t.event && t.event !== 'trade'
-                              ? 'text-amber-300/85'
-                              : t.side === 'buy'
-                                ? 'text-emerald-300/85'
-                                : 'text-red-300/85'
+                            row.flow.direction === 'deposit'
+                              ? 'text-violet-300/90'
+                              : 'text-violet-200/65'
                           }
                         >
-                          {t.event && t.event !== 'trade' ? t.event : t.side}
+                          {row.flow.direction === 'deposit' ? 'Deposit' : 'Withdrawal'}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-white/80">
-                        {formatInputShares(t.shares)}
+                      <td className="px-3 py-2 text-right text-white/35">—</td>
+                      <td className="px-3 py-2 text-xs text-white/55">{displayCurrency}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-white/85">
+                        {formatMoney(row.displayAmount, displayCurrency)}
                       </td>
-                      <td className="px-3 py-2 text-xs text-white/55">
-                        {t.currency ?? 'USD'}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-white/80">
-                        {fmtStoredPrice(t.price, t.currency)}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-white/50">
-                        {(t.fees ?? 0) > 0
-                          ? fmtStoredMoney(t.fees!, t.feesCurrency ?? t.currency)
-                          : '—'}
-                      </td>
-                      {tradeLogHasPositionLink ? (
-                        <td className="px-3 py-2 text-xs text-white/55">
-                          {t.holdingId && onFocusHolding ? (
-                            <button
-                              type="button"
-                              className="text-sky-300/85 hover:text-sky-200"
-                              onClick={() => onFocusHolding(t.holdingId!)}
-                            >
-                              {holdingsById.get(t.holdingId)?.symbol ?? t.symbol}
-                            </button>
-                          ) : (
-                            '—'
-                          )}
+                      <td className="px-3 py-2 text-right text-white/35">—</td>
+                      {performanceLogHasWireNote ? (
+                        <td className="max-w-[12rem] truncate px-3 py-2 text-xs text-white/55">
+                          {row.flow.note ?? '—'}
                         </td>
                       ) : null}
-                      <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          className="mr-2 text-[11px] text-sky-300/80 hover:text-sky-200"
-                          onClick={() => openEdit(t)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="text-[11px] text-red-300/70 hover:text-red-200"
-                          onClick={() => setPendingDelete(t)}
-                        >
-                          Delete
-                        </button>
-                      </td>
+                      {tradeLogHasPositionLink ? (
+                        <td className="px-3 py-2 text-white/35">—</td>
+                      ) : null}
+                      <td className="px-3 py-2 text-right text-[11px] text-white/35">Wire transfers</td>
                     </tr>
-                  ))}
+                  ) : (
+                    (() => {
+                      const t = row.trade
+                      return (
+                        <tr key={t.id} className="border-t border-white/5">
+                          <td className="px-3 py-2 tabular-nums text-white/80">{t.tradeDate}</td>
+                          {!scopeSymbol ? (
+                            <td className="px-3 py-2 font-medium text-white">
+                              {t.instrument === 'option'
+                                ? (() => {
+                                    const c = parseOccSymbol(t.symbol)
+                                    return c ? optionLabel(c) : t.symbol
+                                  })()
+                                : t.symbol}
+                            </td>
+                          ) : null}
+                          <td className="px-3 py-2 capitalize">
+                            <span
+                              className={
+                                t.event && t.event !== 'trade'
+                                  ? 'text-amber-300/85'
+                                  : t.side === 'buy'
+                                    ? 'text-emerald-300/85'
+                                    : 'text-red-300/85'
+                              }
+                            >
+                              {t.event && t.event !== 'trade' ? t.event : t.side}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums text-white/80">
+                            {formatInputShares(t.shares)}
+                          </td>
+                          <td className="px-3 py-2 text-xs text-white/55">
+                            {t.currency ?? 'USD'}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums text-white/80">
+                            {fmtStoredPrice(t.price, t.currency)}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums text-white/50">
+                            {(t.fees ?? 0) > 0
+                              ? fmtStoredMoney(t.fees!, t.feesCurrency ?? t.currency)
+                              : '—'}
+                          </td>
+                          {performanceLogHasWireNote ? (
+                            <td className="px-3 py-2 text-white/35">—</td>
+                          ) : null}
+                          {tradeLogHasPositionLink ? (
+                            <td className="px-3 py-2 text-xs text-white/55">
+                              {t.holdingId && onFocusHolding ? (
+                                <button
+                                  type="button"
+                                  className="text-sky-300/85 hover:text-sky-200"
+                                  onClick={() => onFocusHolding(t.holdingId!)}
+                                >
+                                  {holdingsById.get(t.holdingId)?.symbol ?? t.symbol}
+                                </button>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          ) : null}
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              className="mr-2 text-[11px] text-sky-300/80 hover:text-sky-200"
+                              onClick={() => openEdit(t)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="text-[11px] text-red-300/70 hover:text-red-200"
+                              onClick={() => setPendingDelete(t)}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })()
+                  ),
+                )}
               </tbody>
             </table>
           </div>

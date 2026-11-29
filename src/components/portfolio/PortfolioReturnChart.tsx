@@ -111,6 +111,45 @@ function formatTick(date: string): string {
 
 const RETURN_CHART_RIGHT_PX = 8
 
+const MONEY_DOMAIN_PAD = 0.04
+
+/** Shared money Y domain for portfolio value and net invested (visible chart rows). */
+export function returnChartMoneyDomain(
+  rows: readonly ChartRow[],
+  mode: ReturnChartMode,
+  includeNetInvested: boolean,
+): [number, number] | undefined {
+  if (rows.length === 0) return undefined
+  let min = Infinity
+  let max = -Infinity
+  for (const row of rows) {
+    const portfolioMoney =
+      row.portfolioValueMoney != null && Number.isFinite(row.portfolioValueMoney)
+        ? row.portfolioValueMoney
+        : mode === 'value' && row.value != null && Number.isFinite(row.value)
+          ? row.value
+          : null
+    if (portfolioMoney != null) {
+      min = Math.min(min, portfolioMoney)
+      max = Math.max(max, portfolioMoney)
+    }
+    if (includeNetInvested && row.netInvested != null && Number.isFinite(row.netInvested)) {
+      min = Math.min(min, row.netInvested)
+      max = Math.max(max, row.netInvested)
+    }
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return undefined
+  if (min === max) {
+    const pad = Math.max(Math.abs(min) * MONEY_DOMAIN_PAD, 1)
+    if (min >= 0) return [0, max + pad]
+    if (max <= 0) return [min - pad, 0]
+    return [min - pad, max + pad]
+  }
+  const span = max - min
+  const pad = span * MONEY_DOMAIN_PAD
+  return [min - pad, max + pad]
+}
+
 export function formatReturnChartTimeTick(date: string, from: string, to: string): string {
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000
   if (!Number.isFinite(days) || days > 500) return date.slice(0, 4)
@@ -659,7 +698,7 @@ export function PortfolioReturnChart({
 }: Props) {
   const [showTrades, setShowTrades] = useState(false)
   const [showNetInvested, setShowNetInvested] = useState(false)
-  const netInvestedAxis = showNetInvested
+  const netInvestedAxis = showNetInvested && mode === 'twr'
   const chartRightPx = netInvestedAxis ? 52 : RETURN_CHART_RIGHT_PX
   const data = useMemo(
     () => buildSignedReturnChartRows(points, mode, displayCurrency, usdToChf),
@@ -690,6 +729,14 @@ export function PortfolioReturnChart({
     onPointerUp,
     onPointerCancel,
   } = useChartDateIndexZoomPan(data, { yAxisPx, rightPx: chartRightPx })
+
+  const sharedMoneyDomain = useMemo(
+    () =>
+      showNetInvested
+        ? returnChartMoneyDomain(visibleData, mode, true)
+        : undefined,
+    [visibleData, mode, showNetInvested],
+  )
 
   const hasValue = data.some((d) => d.value != null)
 
@@ -816,6 +863,11 @@ export function PortfolioReturnChart({
               yAxisId="main"
               tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
               width={mode === 'value' ? 52 : 44}
+              domain={
+                mode === 'value' && showNetInvested && sharedMoneyDomain
+                  ? sharedMoneyDomain
+                  : undefined
+              }
               tickFormatter={(v: number) =>
                 mode === 'value' ? formatMoney(v, displayCurrency) : `${v.toFixed(0)}%`
               }
@@ -825,6 +877,7 @@ export function PortfolioReturnChart({
                 yAxisId="netInvested"
                 orientation="right"
                 width={52}
+                domain={sharedMoneyDomain ?? ['auto', 'auto']}
                 tick={{ fill: 'rgba(167,139,250,0.75)', fontSize: 10 }}
                 tickFormatter={(v: number) => formatMoney(v, displayCurrency)}
               />
@@ -887,10 +940,10 @@ export function PortfolioReturnChart({
               legendType="none"
               isAnimationActive={false}
             />
-            {netInvestedAxis ? (
+            {showNetInvested ? (
               <>
                 <Area
-                  yAxisId="netInvested"
+                  yAxisId={mode === 'value' ? 'main' : 'netInvested'}
                   type="monotone"
                   dataKey="netInvested"
                   fill={NET_INVESTED_LINE_COLOR}
@@ -903,7 +956,7 @@ export function PortfolioReturnChart({
                   isAnimationActive={false}
                 />
                 <Line
-                  yAxisId="netInvested"
+                  yAxisId={mode === 'value' ? 'main' : 'netInvested'}
                   type="monotone"
                   dataKey="netInvested"
                   name="Net invested"
