@@ -28,6 +28,7 @@ describe('performancePanelUi', () => {
     expect(loadPerformanceOptionsUi('book-a')).toEqual({
       optionsPnlOpen: false,
       optionsByUnderlyingOpen: false,
+      tradeLogKindFilter: 'all',
     })
   })
 
@@ -35,13 +36,17 @@ describe('performancePanelUi', () => {
     savePerformanceOptionsUi('book-a', {
       optionsPnlOpen: true,
       optionsByUnderlyingOpen: false,
+      tradeLogKindFilter: 'wires',
     })
     savePerformanceOptionsUi('book-b', {
       optionsPnlOpen: false,
       optionsByUnderlyingOpen: true,
+      tradeLogKindFilter: 'options',
     })
     expect(loadPerformanceOptionsUi('book-a').optionsPnlOpen).toBe(true)
+    expect(loadPerformanceOptionsUi('book-a').tradeLogKindFilter).toBe('wires')
     expect(loadPerformanceOptionsUi('book-b').optionsByUnderlyingOpen).toBe(true)
+    expect(loadPerformanceOptionsUi('book-b').tradeLogKindFilter).toBe('options')
     expect(performanceOptionsUiKey('book-a')).toContain('book-a')
   })
 })

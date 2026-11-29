@@ -76,16 +76,14 @@ import {
 import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 import { PortfolioTradeDrawer } from './PortfolioTradeDrawer'
 import { PortfolioTradeImportModal } from './PortfolioTradeImportModal'
-import { PortfolioExternalCashSection } from './PortfolioExternalCashSection'
+import { externalFlowsForPortfolio, parseExternalCashCsv } from '../../lib/portfolioExternalCash'
 import {
-  externalCfByDate,
-  externalFlowsForPortfolio,
-} from '../../lib/portfolioExternalCash'
-import {
-  buildPerformanceLogRows,
+  buildFilteredPerformanceLogRows,
+  type PerformanceLogDrawerKind,
   summarizeExternalWireTotals,
 } from '../../lib/performanceTradeLog'
-import { computeDerivedCashReconciliation } from '../../lib/portfolioDerivedCash'
+import { derivedSettlementCashToday } from '../../lib/portfolioDerivedCash'
+import type { TradeLogKindFilter } from '../../lib/performancePanelUi'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 import { cashTabBalanceDisplayAsOf } from '../../lib/portfolioCashTab'
 import {
@@ -572,26 +570,15 @@ export function PortfolioPerformancePanel({
     [bookExternalFlows, perfCtx],
   )
 
-  const performanceLogRows = useMemo(
-    () => buildPerformanceLogRows(scopedTrades, bookExternalFlows, perfCtx),
-    [scopedTrades, bookExternalFlows, perfCtx],
-  )
-
-  const performanceLogHasWireNote = useMemo(
-    () => bookExternalFlows.some((f) => f.note?.trim()),
-    [bookExternalFlows],
-  )
-
-  const wireCashReconciliation = useMemo(() => {
-    if (bookExternalFlows.length === 0 || progressionTrades.length === 0) return null
-    const byDate = externalCfByDate(bookExternalFlows, perfCtx)
-    return computeDerivedCashReconciliation(
+  const settlementCashToday = useMemo(() => {
+    if (scopeSymbol) return null
+    return derivedSettlementCashToday(
       progressionTrades,
       asOfDate,
-      byDate,
+      bookExternalFlows,
       perfCtx,
     )
-  }, [bookExternalFlows, progressionTrades, asOfDate, perfCtx])
+  }, [scopeSymbol, progressionTrades, asOfDate, bookExternalFlows, perfCtx])
 
   const returnProgressionInput = useMemo(
     () => ({
@@ -825,6 +812,15 @@ export function PortfolioPerformancePanel({
   const [pendingDelete, setPendingDelete] = useState<PortfolioTrade | null>(null)
   const [pendingClear, setPendingClear] = useState(false)
   const [tradeLogOpen, setTradeLogOpen] = useState(false)
+  const [tradeLogKindFilter, setTradeLogKindFilter] = useState<TradeLogKindFilter>(
+    () => loadPerformanceOptionsUi(portfolio.id).tradeLogKindFilter,
+  )
+  const [logDrawerKind, setLogDrawerKind] = useState<PerformanceLogDrawerKind>('equity')
+  const [flowDraft, setFlowDraft] = useState<PortfolioExternalCashFlow | null>(null)
+  const [pendingDeleteWire, setPendingDeleteWire] = useState<PortfolioExternalCashFlow | null>(
+    null,
+  )
+  const [wireCsvError, setWireCsvError] = useState<string | null>(null)
   const [closedSymbolsOpen, setClosedSymbolsOpen] = useState(false)
   const [optionsPnlOpen, setOptionsPnlOpen] = useState(
     () => loadPerformanceOptionsUi(portfolio.id).optionsPnlOpen,
@@ -834,12 +830,38 @@ export function PortfolioPerformancePanel({
   )
   const [returnChartMode, setReturnChartMode] = useState<ReturnChartMode>('twr')
 
+  const performanceLogRows = useMemo(
+    () =>
+      buildFilteredPerformanceLogRows(
+        tradeLogKindFilter,
+        scopedTrades,
+        portfolioTrades,
+        bookExternalFlows,
+        scopeSymbol,
+        perfCtx,
+      ),
+    [
+      tradeLogKindFilter,
+      scopedTrades,
+      portfolioTrades,
+      bookExternalFlows,
+      scopeSymbol,
+      perfCtx,
+    ],
+  )
+
+  const performanceLogHasWireNote = useMemo(
+    () => bookExternalFlows.some((f) => f.note?.trim()),
+    [bookExternalFlows],
+  )
+
   useEffect(() => {
     savePerformanceOptionsUi(portfolio.id, {
       optionsPnlOpen,
       optionsByUnderlyingOpen,
+      tradeLogKindFilter,
     })
-  }, [portfolio.id, optionsPnlOpen, optionsByUnderlyingOpen])
+  }, [portfolio.id, optionsPnlOpen, optionsByUnderlyingOpen, tradeLogKindFilter])
 
   const holdingsById = useMemo(() => {
     const m = new Map<string, (typeof portfolio.holdings)[number]>()
@@ -935,7 +957,7 @@ export function PortfolioPerformancePanel({
     const parts: string[] = []
     if (returnProgression.twrMethod === 'approximate') {
       parts.push(
-        'TWR approximates external flows from trade cash until you log wire transfers below.',
+        'TWR approximates external flows from trade cash until you log wires in the Trade log.',
       )
     }
     if (missing.length > 0) {
@@ -958,7 +980,39 @@ export function PortfolioPerformancePanel({
     return ok
   }
 
+  const handleSaveFlow = (flow: PortfolioExternalCashFlow) => {
+    const ok = onSaveExternalFlow(flow)
+    if (ok) {
+      setTradeLogOpen(true)
+      setTradeLogKindFilter((f) => (f === 'equities' || f === 'options' ? f : 'wires'))
+    }
+    return ok
+  }
+
+  const newWireDraft = useCallback(
+    (): PortfolioExternalCashFlow => ({
+      id: crypto.randomUUID(),
+      portfolioId: portfolio.id,
+      flowDate: todayIsoDate(),
+      amount: 0,
+      direction: 'deposit',
+      currency: displayCurrency,
+    }),
+    [portfolio.id, displayCurrency],
+  )
+
+  const handleLogKindChange = (kind: PerformanceLogDrawerKind) => {
+    setLogDrawerKind(kind)
+    if (kind === 'wire') {
+      if (!flowDraft) setFlowDraft(newWireDraft())
+    } else if (!draft) {
+      setDraft(newPortfolioTrade(portfolio.id, { symbol: scopeSymbol ?? '' }))
+    }
+  }
+
   const openNew = (symbol?: string, holdingId?: string) => {
+    setLogDrawerKind('equity')
+    setFlowDraft(null)
     setDraft(
       newPortfolioTrade(portfolio.id, {
         symbol: symbol ?? '',
@@ -966,6 +1020,27 @@ export function PortfolioPerformancePanel({
       }),
     )
     setDrawerOpen(true)
+  }
+
+  const openEditWire = (flow: PortfolioExternalCashFlow) => {
+    setLogDrawerKind('wire')
+    setFlowDraft({ ...flow })
+    setDrawerOpen(true)
+  }
+
+  const onWireCsvPaste = (text: string) => {
+    const { rows, errors } = parseExternalCashCsv(text, portfolio.id)
+    if (errors.length > 0) {
+      setWireCsvError(errors.join('; '))
+      return
+    }
+    if (rows.length === 0) return
+    const next = { version: 1 as const, flows: [...externalCashState.flows, ...rows] }
+    const ok = onReplaceExternalCash(next)
+    if (ok) {
+      setWireCsvError(null)
+      setTradeLogOpen(true)
+    }
   }
 
   useEffect(() => {
@@ -981,6 +1056,8 @@ export function PortfolioPerformancePanel({
   }, [logTradeSeed, onClearLogTradeSeed, portfolio.id])
 
   const openEdit = (trade: PortfolioTrade) => {
+    setLogDrawerKind(trade.instrument === 'option' ? 'option' : 'equity')
+    setFlowDraft(null)
     setDraft({ ...trade })
     setDrawerOpen(true)
   }
@@ -1030,6 +1107,13 @@ export function PortfolioPerformancePanel({
       value: fmt(peakPortfolio.peakValue),
       fxApprox: perfFxWarningActive && metricUsesTradeDateFx('peakPortfolioValue'),
     })
+    if (!scopeSymbol) {
+      rows.push({
+        label: `Cash (${displayCurrency})`,
+        value: fmt(settlementCashToday ?? 0),
+        fxApprox: perfFxWarningActive,
+      })
+    }
     if (bookExternalFlows.length > 0) {
       rows.push({
         label: 'Total deposits',
@@ -1055,6 +1139,7 @@ export function PortfolioPerformancePanel({
     bookExternalFlows.length,
     wireTotals.totalDeposits,
     wireTotals.totalWithdrawals,
+    settlementCashToday,
   ])
 
   const holdingRows = useMemo(() => {
@@ -1199,16 +1284,18 @@ export function PortfolioPerformancePanel({
         </section>
       ) : null}
 
-      <PortfolioExternalCashSection
-        portfolioId={portfolio.id}
-        state={externalCashState}
-        displayCurrency={displayCurrency}
-        reconciliation={wireCashReconciliation}
-        impliedCashTopUps={returnProgression.impliedCashTopUps}
-        onSaveFlow={onSaveExternalFlow}
-        onDeleteFlow={onDeleteExternalFlow}
-        onReplace={onReplaceExternalCash}
-      />
+      {returnProgression.impliedCashTopUps.length > 0 ? (
+        <section className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-xs text-white/55">
+          <p className="font-semibold text-sky-300/80">Implied TWR cash top-ups</p>
+          <ul className="mt-1 max-h-28 space-y-0.5 overflow-y-auto text-white/50">
+            {returnProgression.impliedCashTopUps.map((row) => (
+              <li key={row.date}>
+                {row.date}: +{fmt(row.amount)} (synthetic — not a wire; not in deposit totals)
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {returnProgression.points.length > 0 ? (
         <section className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
@@ -1513,6 +1600,58 @@ export function PortfolioPerformancePanel({
             <code className="text-emerald-300/80">portfolioTrades</code>.
           </p>
         ) : tradeLogOpen ? (
+          <div className="space-y-2">
+            <div
+              className="inline-flex flex-wrap gap-0.5 rounded-md border border-white/10 p-0.5"
+              role="group"
+              aria-label="Trade log filter"
+            >
+              {(['all', 'equities', 'options', 'wires'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={`rounded px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+                    tradeLogKindFilter === kind
+                      ? 'bg-sky-500/20 text-sky-200'
+                      : 'text-white/45 hover:text-white/75'
+                  }`}
+                  aria-pressed={tradeLogKindFilter === kind}
+                  onClick={() => setTradeLogKindFilter(kind)}
+                >
+                  {kind}
+                </button>
+              ))}
+            </div>
+            {tradeLogKindFilter === 'wires' ? (
+              <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
+                <label className="text-[11px] text-white/45">
+                  Paste CSV (columns: flowDate, direction, amount, currency, note)
+                </label>
+                <textarea
+                  className="input mt-1 min-h-[3rem] w-full font-mono !text-xs"
+                  rows={2}
+                  placeholder="flowDate,direction,amount,currency&#10;2024-01-02,deposit,10000,USD"
+                  data-testid="wire-csv-paste"
+                />
+                <button
+                  type="button"
+                  className="btn-ghost mt-1 !px-2 !py-0.5 !text-xs"
+                  onClick={(e) => {
+                    const ta = (e.currentTarget as HTMLButtonElement)
+                      .previousElementSibling as HTMLTextAreaElement | null
+                    if (ta?.value.trim()) {
+                      onWireCsvPaste(ta.value)
+                      ta.value = ''
+                    }
+                  }}
+                >
+                  Import CSV
+                </button>
+                {wireCsvError ? (
+                  <p className="mt-1 text-[11px] text-amber-300/90">{wireCsvError}</p>
+                ) : null}
+              </div>
+            ) : null}
           <div className="table-shell overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead className="text-xs uppercase tracking-wider text-white/45">
@@ -1568,7 +1707,22 @@ export function PortfolioPerformancePanel({
                       {tradeLogHasPositionLink ? (
                         <td className="px-3 py-2 text-white/35">—</td>
                       ) : null}
-                      <td className="px-3 py-2 text-right text-[11px] text-white/35">Wire transfers</td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          className="mr-2 text-[11px] text-sky-300/80 hover:text-sky-200"
+                          onClick={() => openEditWire(row.flow)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="text-[11px] text-red-300/70 hover:text-red-200"
+                          onClick={() => setPendingDeleteWire(row.flow)}
+                        >
+                          Delete
+                        </button>
+                      </td>
                     </tr>
                   ) : (
                     (() => {
@@ -1655,6 +1809,7 @@ export function PortfolioPerformancePanel({
               </tbody>
             </table>
           </div>
+          </div>
         ) : (
           <p className="text-[11px] text-white/35">Collapsed — expand to edit or delete trades.</p>
         )}
@@ -1663,6 +1818,9 @@ export function PortfolioPerformancePanel({
       <PortfolioTradeDrawer
         open={drawerOpen}
         draft={draft}
+        flowDraft={flowDraft}
+        logKind={logDrawerKind}
+        onLogKindChange={handleLogKindChange}
         portfolio={portfolio}
         scenarios={scenarios}
         bookTrades={portfolioTrades}
@@ -1671,8 +1829,13 @@ export function PortfolioPerformancePanel({
         onClose={() => {
           setDrawerOpen(false)
           setDraft(null)
+          setFlowDraft(null)
         }}
         onSave={handleSaveTrade}
+        onSaveFlow={handleSaveFlow}
+        editingExistingWire={Boolean(
+          flowDraft && bookExternalFlows.some((f) => f.id === flowDraft.id),
+        )}
       />
 
       <PortfolioTradeImportModal
@@ -1705,6 +1868,24 @@ export function PortfolioPerformancePanel({
             {portfolioTrades.length === 1 ? '' : 's'} from{' '}
             <span className="text-white/85">{portfolio.name}</span>. Export first if you
             want a backup. Positions are unchanged.
+          </p>
+        </ConfirmDialog>
+      ) : null}
+
+      {pendingDeleteWire ? (
+        <ConfirmDialog
+          title="Delete wire?"
+          confirmLabel="Delete"
+          onClose={() => setPendingDeleteWire(null)}
+          onConfirm={() => {
+            onDeleteExternalFlow(pendingDeleteWire.id)
+            setPendingDeleteWire(null)
+          }}
+        >
+          <p>
+            Remove {pendingDeleteWire.direction}{' '}
+            {formatMoney(pendingDeleteWire.amount, pendingDeleteWire.currency)} on{' '}
+            {pendingDeleteWire.flowDate}?
           </p>
         </ConfirmDialog>
       ) : null}

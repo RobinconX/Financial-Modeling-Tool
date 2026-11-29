@@ -1,4 +1,5 @@
-import type { PortfolioTrade } from '../types'
+import type { PortfolioExternalCashFlow, PortfolioTrade } from '../types'
+import { externalCfByDate, externalWireNetBeforeDate } from './portfolioExternalCash'
 import { tradeDayNetCashFlow } from './portfolioReturnMetrics'
 import { withAutoExpireTrades } from './portfolioTradeLedger'
 import type { PerfDisplayContext } from './portfolioTradeFx'
@@ -84,19 +85,25 @@ export function computeDerivedCashReconciliation(
   externalCfByDate: Map<string, number>,
   perfCtx: PerfDisplayContext,
   startDate?: string,
+  bookFlows?: readonly PortfolioExternalCashFlow[],
 ): DerivedCashReconciliation {
   let totalWiresDisplay = 0
   for (const v of externalCfByDate.values()) totalWiresDisplay += v
 
-  let first = startDate
+  let firstTrade: string | null = null
+  for (const t of trades) {
+    if (t.tradeDate > asOfDate) continue
+    if (!firstTrade || t.tradeDate < firstTrade) firstTrade = t.tradeDate
+  }
+
+  let firstWire: string | null = null
+  for (const d of externalCfByDate.keys()) {
+    if (d <= asOfDate && (!firstWire || d < firstWire)) firstWire = d
+  }
+
+  let first: string | undefined = startDate
   if (!first) {
-    for (const t of trades) {
-      if (t.tradeDate > asOfDate) continue
-      if (!first || t.tradeDate < first) first = t.tradeDate
-    }
-    for (const d of externalCfByDate.keys()) {
-      if (d <= asOfDate && (!first || d < first)) first = d
-    }
+    first = firstTrade ?? firstWire ?? undefined
   }
   if (!first || first > asOfDate) {
     return {
@@ -109,6 +116,9 @@ export function computeDerivedCashReconciliation(
   }
 
   let cash = 0
+  if (firstTrade && first === firstTrade && bookFlows?.length) {
+    cash = externalWireNetBeforeDate(bookFlows, firstTrade, perfCtx)
+  }
   let minCash = 0
   let minCashDate = first
   let negativeCashDays = 0
@@ -133,4 +143,17 @@ export function computeDerivedCashReconciliation(
     minCashDate,
     negativeCashDays,
   }
+}
+
+/** Settlement cash today (matches Value chart cash leg). */
+export function derivedSettlementCashToday(
+  trades: PortfolioTrade[],
+  asOfDate: string,
+  bookFlows: readonly PortfolioExternalCashFlow[],
+  perfCtx: PerfDisplayContext,
+): number {
+  if (trades.length === 0 && bookFlows.length === 0) return 0
+  const byDate = externalCfByDate(bookFlows, perfCtx)
+  return computeDerivedCashReconciliation(trades, asOfDate, byDate, perfCtx, undefined, bookFlows)
+    .derivedCashToday
 }
