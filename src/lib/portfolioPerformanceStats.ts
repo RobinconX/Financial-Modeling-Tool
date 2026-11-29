@@ -328,8 +328,8 @@ export type ReturnProgressionPoint = {
   positionsNav?: number | null
   /** Positions + floored settlement cash (external TWR linking only). */
   fullNavEod?: number | null
-  /** Chart-tab portfolio value in display currency (opening cash + Positions marks). */
-  chartTabValue?: number | null
+  /** Value chart: ledger positions (daily history; live quote today) + settlement cash. */
+  valueChartNav?: number | null
   /** Cumulative net wires (external) or trade capital (approximate) for chart overlay. */
   netInvested?: number | null
   totalPnl: number | null

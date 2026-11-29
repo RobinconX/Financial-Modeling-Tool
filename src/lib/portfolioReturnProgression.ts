@@ -3,7 +3,6 @@ import type { PriceHistoryPoint } from './priceHistory'
 import { isOccSymbol, parseOccSymbol } from './optionContract'
 import type { PerfDisplayContext } from './portfolioTradeFx'
 import { externalCfByDate, externalWireNetBeforeDate } from './portfolioExternalCash'
-import { portfolioChartTabValueDisplayOnDate } from './portfolio'
 import { stepDerivedCashWithImplied } from './portfolioDerivedCash'
 import { tradeDayNetCashFlow } from './portfolioReturnMetrics'
 import {
@@ -72,6 +71,7 @@ function portfolioPositionsNavForSlice(
   perfCtx: PerfDisplayContext,
   tradeThroughDate: string = markDate,
   liveDay: string = todayIsoDate(),
+  markContext: 'progression' | 'snapshot' = 'progression',
 ): { value: number | null; missingSymbols: string[]; staleHistorySymbols: string[] } {
   if (slice.length === 0) return { value: 0, missingSymbols: [], staleHistorySymbols: [] }
 
@@ -85,7 +85,7 @@ function portfolioPositionsNavForSlice(
     historiesBySymbol,
     markDate,
     perfCtx,
-    'progression',
+    markContext,
   )
   const missing = new Set<string>()
   for (const s of summary.symbols) {
@@ -192,7 +192,6 @@ export function buildFullReturnProgression(
     historiesBySymbol,
     asOfDate = todayIsoDate(),
     perfCtx,
-    currentYear = new Date().getFullYear(),
     externalFlows = [],
   } = input
 
@@ -230,12 +229,13 @@ export function buildFullReturnProgression(
   let linked = 1
   let prevNav: number | null = null
   let prevFullNav: number | null = null
-  let derivedCash = 0
-  let runningTradeNet = 0
-  let runningWireNet =
+  const wireNetBeforeFirstTrade =
     twrMethod === 'external' && perfCtx
       ? externalWireNetBeforeDate(bookFlows, firstTrade, perfCtx)
       : 0
+  let derivedCash = wireNetBeforeFirstTrade
+  let runningTradeNet = 0
+  let runningWireNet = wireNetBeforeFirstTrade
   const impliedCashTopUps: TwrImpliedCashTopUp[] = []
   let date = firstTrade
   while (date <= asOfDate) {
@@ -350,21 +350,34 @@ export function buildFullReturnProgression(
     const chartNetInvested =
       twrMethod === 'external' ? runningWireNet : runningTradeNet
 
-    const chartTabValue = portfolioChartTabValueDisplayOnDate(
-      portfolio,
-      scenarios,
-      date,
-      liveDay,
-      perfCtx.displayCurrency,
-      perfCtx.usdToChf,
-      currentYear,
-    )
+    let valuePositionsNav = navEod
+    if (date === liveDay && navEod != null) {
+      const liveNav = portfolioPositionsNavForSlice(
+        slice,
+        portfolio,
+        scenarios,
+        historiesBySymbol,
+        date,
+        perfCtx,
+        date,
+        liveDay,
+        'snapshot',
+      )
+      for (const m of liveNav.missingSymbols) missingHistory.add(m)
+      for (const s of liveNav.staleHistorySymbols) staleHistory.add(s)
+      if (liveNav.value != null) valuePositionsNav = liveNav.value
+    }
+
+    const valueChartNav =
+      valuePositionsNav != null && Number.isFinite(derivedCash)
+        ? valuePositionsNav + derivedCash
+        : null
 
     points.push({
       date,
       positionsNav: navEod,
       fullNavEod: twrMethod === 'external' ? fullNavEod : null,
-      chartTabValue,
+      valueChartNav,
       netInvested: chartNetInvested,
       twrPct,
       totalPnl: null,

@@ -1307,7 +1307,7 @@ Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the
 
 > **CSV (MVP):** paste flowDate,direction,amount,currency under wire transfers. Full IBKR cash-import is later.
 
-- **Value** — each day shows the same portfolio total as the Chart tab: **opening cash** plus **Positions** marks (live marks on today, year marks on past dates). It does not add wire settlement cash or trade-ledger marks. TWR still uses its own full-NAV math when wires exist.
+- **Value** — each day is **full book value** in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **settlement cash** from logged wires (deposits and withdrawals step cash) and internal trades (buy/sell proceeds stay in the portfolio). A stock sale does not drop Value — proceeds move to cash. **Net invested** overlay is cumulative wires only (not implied top-ups). TWR linking still uses the same full-NAV math behind the scenes when wires exist.
 
 ### Net invested overlay
 

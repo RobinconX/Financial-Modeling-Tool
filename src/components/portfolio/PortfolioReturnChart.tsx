@@ -213,7 +213,7 @@ function returnProgressionSeriesLabel(mode: ReturnChartMode): string {
 }
 
 export function chartPortfolioValueMoney(p: ReturnProgressionPoint): number | null {
-  if (p.chartTabValue != null && Number.isFinite(p.chartTabValue)) return p.chartTabValue
+  if (p.valueChartNav != null && Number.isFinite(p.valueChartNav)) return p.valueChartNav
   if (p.fullNavEod != null && Number.isFinite(p.fullNavEod)) return p.fullNavEod
   if (p.positionsNav != null && Number.isFinite(p.positionsNav)) return p.positionsNav
   return null
