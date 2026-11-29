@@ -326,7 +326,9 @@ export type ReturnProgressionPoint = {
   date: string
   /** Positions-only NAV (display currency). */
   positionsNav?: number | null
-  /** Cumulative net trade capital through the day. */
+  /** Positions + floored settlement cash (external TWR); Value chart when wires exist. */
+  fullNavEod?: number | null
+  /** Cumulative net wires (external) or trade capital (approximate) for chart overlay. */
   netInvested?: number | null
   totalPnl: number | null
   /** Gross-buys return (total P&L ÷ gross buys), decimal. */

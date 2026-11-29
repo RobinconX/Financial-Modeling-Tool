@@ -229,7 +229,8 @@ export function buildFullReturnProgression(
   let prevNav: number | null = null
   let prevFullNav: number | null = null
   let derivedCash = 0
-  let runningNetInvested = 0
+  let runningTradeNet = 0
+  let runningWireNet = 0
   const impliedCashTopUps: TwrImpliedCashTopUp[] = []
   let date = firstTrade
   while (date <= asOfDate) {
@@ -264,8 +265,9 @@ export function buildFullReturnProgression(
 
     const hasTradeToday = dayTrades.length > 0
     const dayFlow = tradeDayNetCashFlow(dayTrades, perfCtx)
-    if (hasTradeToday) runningNetInvested += dayFlow
+    if (hasTradeToday) runningTradeNet += dayFlow
     const extCf = externalByDate.get(date) ?? 0
+    runningWireNet += extCf
     const cashStep = stepDerivedCashWithImplied(derivedCash, dayTrades, extCf, perfCtx)
     derivedCash = cashStep.cash
     const totalExtCf = extCf + cashStep.impliedCf
@@ -340,10 +342,14 @@ export function buildFullReturnProgression(
       twrPct = null
     }
 
+    const chartNetInvested =
+      twrMethod === 'external' ? runningWireNet : runningTradeNet
+
     points.push({
       date,
       positionsNav: navEod,
-      netInvested: runningNetInvested,
+      fullNavEod: twrMethod === 'external' ? fullNavEod : null,
+      netInvested: chartNetInvested,
       twrPct,
       totalPnl: null,
       returnPct: null,
