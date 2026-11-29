@@ -31,6 +31,10 @@ import type { DisplayCurrency, PortfolioTrade } from '../../types'
 export type ReturnChartMode = 'twr' | 'value'
 export type { ReturnChartTradeMarker } from '../../lib/returnChartMarkers'
 
+/** Tooltip footnote tail when implied settlement-cash top-ups exist. */
+export const RETURN_CHART_IMPLIED_TOP_UP_FOOTNOTE =
+  'TWR NAV includes settlement-cash top-ups when trade flows outpace wires; listed under implied top-ups.'
+
 type Props = {
   points: ReturnProgressionPoint[]
   trades?: PortfolioTrade[]
@@ -511,8 +515,7 @@ export function ReturnProgressionTooltip({
         ) : null}
         {impliedCashTopUpCount > 0 && showNetInvested ? (
           <p className="pt-0.5 text-[10px] leading-snug text-white/40">
-            TWR NAV includes settlement-cash top-ups when trade flows outpace wires; listed under
-            Wire transfers.
+            {RETURN_CHART_IMPLIED_TOP_UP_FOOTNOTE}
           </p>
         ) : null}
       </div>
@@ -818,11 +821,11 @@ export function PortfolioReturnChart({
           >
             {(
               [
-                { id: 'twr' as const, label: 'TWR' },
                 {
                   id: 'value' as const,
                   label: displayCurrency === 'CHF' ? 'CHF' : 'Value',
                 },
+                { id: 'twr' as const, label: 'TWR' },
               ] as const
             ).map((opt) => (
               <button

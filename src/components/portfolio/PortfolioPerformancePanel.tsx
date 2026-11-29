@@ -82,10 +82,12 @@ import {
   type PerformanceLogDrawerKind,
   summarizeExternalWireTotals,
 } from '../../lib/performanceTradeLog'
-import { derivedSettlementCashToday } from '../../lib/portfolioDerivedCash'
+import {
+  cashTabBalanceDisplayAsOf,
+  cashTabCurrentCashDisplay,
+} from '../../lib/portfolioCashTab'
 import type { TradeLogKindFilter } from '../../lib/performancePanelUi'
 import { ConfirmDialog } from '../common/ConfirmDialog'
-import { cashTabBalanceDisplayAsOf } from '../../lib/portfolioCashTab'
 import {
   buildPerformanceMetricBreakdown,
   type PerformanceMetricId,
@@ -570,15 +572,10 @@ export function PortfolioPerformancePanel({
     [bookExternalFlows, perfCtx],
   )
 
-  const settlementCashToday = useMemo(() => {
+  const cashTabCurrentCash = useMemo(() => {
     if (scopeSymbol) return null
-    return derivedSettlementCashToday(
-      progressionTrades,
-      asOfDate,
-      bookExternalFlows,
-      perfCtx,
-    )
-  }, [scopeSymbol, progressionTrades, asOfDate, bookExternalFlows, perfCtx])
+    return cashTabCurrentCashDisplay(portfolio, displayCurrency, usdToChf ?? null)
+  }, [scopeSymbol, portfolio, displayCurrency, usdToChf])
 
   const returnProgressionInput = useMemo(
     () => ({
@@ -828,7 +825,9 @@ export function PortfolioPerformancePanel({
   const [optionsByUnderlyingOpen, setOptionsByUnderlyingOpen] = useState(
     () => loadPerformanceOptionsUi(portfolio.id).optionsByUnderlyingOpen,
   )
-  const [returnChartMode, setReturnChartMode] = useState<ReturnChartMode>('twr')
+  const [returnChartMode, setReturnChartMode] = useState<ReturnChartMode>(
+    () => loadPerformanceOptionsUi(portfolio.id).returnChartMode,
+  )
 
   const performanceLogRows = useMemo(
     () =>
@@ -860,8 +859,15 @@ export function PortfolioPerformancePanel({
       optionsPnlOpen,
       optionsByUnderlyingOpen,
       tradeLogKindFilter,
+      returnChartMode,
     })
-  }, [portfolio.id, optionsPnlOpen, optionsByUnderlyingOpen, tradeLogKindFilter])
+  }, [
+    portfolio.id,
+    optionsPnlOpen,
+    optionsByUnderlyingOpen,
+    tradeLogKindFilter,
+    returnChartMode,
+  ])
 
   const holdingsById = useMemo(() => {
     const m = new Map<string, (typeof portfolio.holdings)[number]>()
@@ -1107,11 +1113,10 @@ export function PortfolioPerformancePanel({
       value: fmt(peakPortfolio.peakValue),
       fxApprox: perfFxWarningActive && metricUsesTradeDateFx('peakPortfolioValue'),
     })
-    if (!scopeSymbol) {
+    if (!scopeSymbol && cashTabCurrentCash != null) {
       rows.push({
-        label: `Cash (${displayCurrency})`,
-        value: fmt(settlementCashToday ?? 0),
-        fxApprox: perfFxWarningActive,
+        label: `Current cash (Cash tab, ${displayCurrency})`,
+        value: fmt(cashTabCurrentCash),
       })
     }
     if (bookExternalFlows.length > 0) {
@@ -1139,7 +1144,7 @@ export function PortfolioPerformancePanel({
     bookExternalFlows.length,
     wireTotals.totalDeposits,
     wireTotals.totalWithdrawals,
-    settlementCashToday,
+    cashTabCurrentCash,
   ])
 
   const holdingRows = useMemo(() => {
@@ -1228,9 +1233,10 @@ export function PortfolioPerformancePanel({
                   tradesState,
                   portfolio.id,
                   portfolio.name.replace(/\s+/g, '-'),
+                  externalCashState,
                 )
               }
-              disabled={portfolioTrades.length === 0}
+              disabled={portfolioTrades.length === 0 && bookExternalFlows.length === 0}
             >
               Export
             </button>
@@ -1843,12 +1849,14 @@ export function PortfolioPerformancePanel({
         portfolio={portfolio}
         scenarios={scenarios}
         tradesState={tradesState}
+        externalCashState={externalCashState}
         onClose={() => setImportOpen(false)}
         onApply={(next) => {
           const ok = onReplaceTrades(next)
           if (ok) setTradeLogOpen(true)
           return ok
         }}
+        onApplyExternalCash={onReplaceExternalCash}
       />
 
       {pendingClear ? (
