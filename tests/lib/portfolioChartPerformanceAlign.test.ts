@@ -30,7 +30,7 @@ describe('Performance Value vs Chart Now', () => {
           symbol: 'AAPL',
           sharesHeld: 50,
           scenarioId: null,
-          basis: 'easy',
+          basis: 'easy' as const,
           yearOverrides: [],
           manualOnly: true,
           manualCurrentPrice: 100,
