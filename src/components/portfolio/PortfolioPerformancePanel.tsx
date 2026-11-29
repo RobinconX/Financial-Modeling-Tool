@@ -104,6 +104,10 @@ import {
   prefetchUsdChfRatesForTradeDates,
   tradeFxPrefetchKey,
 } from '../../lib/historicalFx'
+import {
+  loadPerformanceOptionsUi,
+  savePerformanceOptionsUi,
+} from '../../lib/performancePanelUi'
 
 type Props = {
   portfolio: SavedPortfolio
@@ -803,9 +807,20 @@ export function PortfolioPerformancePanel({
   const [pendingClear, setPendingClear] = useState(false)
   const [tradeLogOpen, setTradeLogOpen] = useState(false)
   const [closedSymbolsOpen, setClosedSymbolsOpen] = useState(false)
-  const [optionsPnlOpen, setOptionsPnlOpen] = useState(true)
-  const [optionsByUnderlyingOpen, setOptionsByUnderlyingOpen] = useState(true)
+  const [optionsPnlOpen, setOptionsPnlOpen] = useState(
+    () => loadPerformanceOptionsUi(portfolio.id).optionsPnlOpen,
+  )
+  const [optionsByUnderlyingOpen, setOptionsByUnderlyingOpen] = useState(
+    () => loadPerformanceOptionsUi(portfolio.id).optionsByUnderlyingOpen,
+  )
   const [returnChartMode, setReturnChartMode] = useState<ReturnChartMode>('twr')
+
+  useEffect(() => {
+    savePerformanceOptionsUi(portfolio.id, {
+      optionsPnlOpen,
+      optionsByUnderlyingOpen,
+    })
+  }, [portfolio.id, optionsPnlOpen, optionsByUnderlyingOpen])
 
   const holdingsById = useMemo(() => {
     const m = new Map<string, (typeof portfolio.holdings)[number]>()
@@ -1172,6 +1187,7 @@ export function PortfolioPerformancePanel({
             displayCurrency={displayCurrency}
             usdToChf={usdToChf}
             onModeChange={setReturnChartMode}
+            impliedCashTopUpCount={returnProgression.impliedCashTopUps?.length ?? 0}
           />
         </section>
       ) : null}

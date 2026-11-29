@@ -1301,11 +1301,21 @@ Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the
 
 ### Chart modes
 
-- **TWR** — cumulative linked time-weighted return. **Value** stays **positions only** (equity + option marks). **TWR** uses **full NAV** (positions + **derived settlement cash**) when you log **Wire transfers (TWR)** on Performance (deposits / withdrawals — **not** Cash-tab year deposits). Daily link: (end full NAV − start full NAV − external flow) ÷ (start full NAV + external flow), **ECB trade-date FX** on marks and flows when loaded. Buys, sells, and option lifecycle events are **internal** (they move cash and positions, not external flow). With **no** wire rows, FMT falls back to an **approximate** IBKR-style link on **positions-only** NAV (trade-day cash neutralization); a muted chart note says so.
+- **TWR** — cumulative linked time-weighted return on **full NAV** (positions + **floored derived settlement cash**) when you log **Wire transfers (TWR)** on Performance (deposits / withdrawals — **not** Cash-tab year deposits). Daily link: (end full NAV − start full NAV − external flow) ÷ (start full NAV + external flow), **ECB trade-date FX** on marks and flows when loaded. Buys, sells, and option lifecycle events are **internal** (they move cash and positions, not external flow). With **no** wire rows, FMT falls back to an **approximate** IBKR-style link on **positions-only** NAV (trade-day cash neutralization); a muted chart note says so.
 
 > **CSV (MVP):** paste flowDate,direction,amount,currency under wire transfers. Full IBKR cash-import is later.
 
-- **Value** — absolute **positions-only** mark-to-market each day in display currency (**USD** or **CHF**). Options use **intrinsic value** from **underlying** daily closes when history is needed (no OCC price history). Toggle **Net invested** (off by default) to overlay cumulative net trade capital on the same chart.
+- **Value** — absolute **full NAV** mark-to-market each day in display currency when wires exist (same positions + settlement cash as TWR). Without wires, Value stays **positions-only** (approximate mode). Options use **intrinsic value** from **underlying** daily closes when history is needed (no OCC price history). Internal trades do **not** step Value — only marks and external wires/withdrawals do.
+
+### Net invested overlay
+
+**Net invested** is its own toggle beside **Trades** (not inside the **TWR | Value** group). It works in **both** modes. When on, the chart draws cumulative **Net invested** as a filled area plus line on a **right-hand money axis**; the left axis stays TWR **%** or **Value** money.
+
+With **Wire transfers** logged, **Net invested** = cumulative external wires (deposits minus withdrawals) in display currency — same ledger as the wire table, stepped on each flow date (**ECB trade-date FX** when loaded). It is **not** buy notionals minus sell proceeds.
+
+With **no** wires (approximate TWR), **Net invested** still uses cumulative **trade net capital** (legacy overlay) so the chart stays usable until you log wires.
+
+Tooltip rows use **Portfolio value**, **TWR (cumulative)**, **Net invested**, and **Return** (money returned = portfolio value − net invested). When implied settlement-cash top-ups exist for TWR, a short footnote points to the wire section list.
 
 > **Marks on the chart:** **Past** days use the latest daily **history close** on or before that date (weekends/holidays carry the prior session). **Today** uses live **quote** or **manual** marks like the snapshot cards. A muted note under the chart lists missing history or carried closes more than seven days old on past dates.
 
@@ -1313,7 +1323,7 @@ The TWR line is **green above zero** and **red below zero**. Toggle **Trades** f
 
 ### Options P/L (whole book)
 
-When the book has option trades, an **Options P/L** block (amber panel) shows **book-wide** totals — independent of the equity scope. Use the section header to **collapse** or expand the block (totals and summary lines hide when collapsed).
+When the book has option trades, an **Options P/L** block (amber panel) shows **book-wide** totals — independent of the equity scope. The section starts **collapsed**; expand or collapse with the header (state is remembered per book after reload). The **By underlying** sub-table has its own collapse control when present.
 
 - **Realized / unrealized / total** P&L (display currency)
 - **Premium received** and **premium paid** (separate lines)

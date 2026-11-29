@@ -3,9 +3,11 @@ import {
   buildReturnChartTradeMarkers,
   buildReturnChartXAxisTicks,
   buildSignedReturnChartRows,
+  chartPortfolioValueMoney,
   chartRowNearestToTime,
   chartTimeForTradeDate,
   formatReturnChartTimeTick,
+  progressionPctChartValue,
   resolveReturnChartTooltipRow,
   resolveReturnChartTooltipState,
   returnChartXAxisTickLabels,
@@ -270,11 +272,12 @@ describe('ReturnProgressionTooltip', () => {
     const text = JSON.stringify(el)
     expect(text).toContain('Net invested')
     expect(text).toContain('$1.00K')
-    expect(text).toContain('Value − net invested')
+    expect(text).toContain('Return')
     expect(text).toContain('$250.50')
+    expect(text).toContain('Portfolio value')
   })
 
-  it('hides net invested when overlay is off or in twr mode', () => {
+  it('hides net invested when overlay is off', () => {
     const basePayload = [
       {
         dataKey: 'value',
@@ -314,11 +317,33 @@ describe('ReturnProgressionTooltip', () => {
             valuePos: 12.5,
             valueNeg: null,
             netInvested: 1000,
+            portfolioValueMoney: 1250.5,
           },
         },
       ],
     })
-    expect(JSON.stringify(twrMode)).not.toContain('Net invested')
+    const twrText = JSON.stringify(twrMode)
+    expect(twrText).toContain('TWR (cumulative)')
+    expect(twrText).toContain('Net invested')
+    expect(twrText).toContain('Return')
+    expect(twrText).toContain('Portfolio value')
+  })
+})
+
+describe('chartPortfolioValueMoney', () => {
+  it('prefers fullNavEod over positionsNav for value mode', () => {
+    const p: ReturnProgressionPoint = {
+      date: '2024-01-01',
+      positionsNav: 500,
+      fullNavEod: 1200,
+      netInvested: null,
+      totalPnl: null,
+      returnPct: null,
+      twrPct: null,
+      mwrCumPct: null,
+    }
+    expect(chartPortfolioValueMoney(p)).toBe(1200)
+    expect(progressionPctChartValue(p, 'value')).toBe(1200)
   })
 })
 

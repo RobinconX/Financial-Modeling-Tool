@@ -4,7 +4,12 @@ import {
   computeBookTimeWeightedReturn,
   portfolioPositionsValueOnDate,
 } from '../../src/lib/portfolioReturnProgression'
-import type { PortfolioTrade, SavedPortfolio, SavedScenario } from '../../src/types'
+import type {
+  PortfolioExternalCashFlow,
+  PortfolioTrade,
+  SavedPortfolio,
+  SavedScenario,
+} from '../../src/types'
 import type { PerfDisplayContext } from '../../src/lib/portfolioTradeFx'
 import { newPortfolio } from '../../src/lib/portfolio'
 
@@ -197,5 +202,79 @@ describe('buildFullReturnProgression', () => {
     })
     expect(r.staleHistorySymbols).toContain('AAPL')
     expect(r.points.at(-1)?.positionsNav).toBeCloseTo(1000, 4)
+  })
+
+  it('uses cumulative wires for net invested when external flows exist', () => {
+    const trades = [buy('AAPL', '2024-01-02', 10, 100)]
+    const wires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w1',
+        portfolioId: 'p1',
+        flowDate: '2024-01-02',
+        amount: 5000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+    ]
+    const histories = {
+      AAPL: [
+        { date: '2024-01-02', close: 100 },
+        { date: '2024-01-03', close: 100 },
+      ],
+    }
+    const r = buildFullReturnProgression({
+      trades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: histories,
+      asOfDate: '2024-01-03',
+      perfCtx,
+      externalFlows: wires,
+    })
+    expect(r.twrMethod).toBe('external')
+    expect(r.points.at(-1)?.netInvested).toBeCloseTo(5000, 4)
+  })
+
+  it('keeps full NAV flat across a same-price sell (positions drop, cash rises)', () => {
+    const trades = [
+      buy('AAPL', '2024-01-02', 10, 100),
+      {
+        ...buy('AAPL', '2024-01-04', 10, 100),
+        id: 'sell-aapl',
+        side: 'sell' as const,
+      },
+    ]
+    const wires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w1',
+        portfolioId: 'p1',
+        flowDate: '2024-01-02',
+        amount: 1000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+    ]
+    const histories = {
+      AAPL: [
+        { date: '2024-01-02', close: 100 },
+        { date: '2024-01-03', close: 100 },
+        { date: '2024-01-04', close: 100 },
+      ],
+    }
+    const r = buildFullReturnProgression({
+      trades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: histories,
+      asOfDate: '2024-01-04',
+      perfCtx,
+      externalFlows: wires,
+    })
+    const beforeSell = r.points.find((p) => p.date === '2024-01-03')
+    const sellDay = r.points.find((p) => p.date === '2024-01-04')
+    expect(beforeSell?.positionsNav).toBeCloseTo(1000, 4)
+    expect(sellDay?.positionsNav).toBeCloseTo(0, 4)
+    expect(beforeSell?.fullNavEod).toBeCloseTo(1000, 4)
+    expect(sellDay?.fullNavEod).toBeCloseTo(1000, 4)
   })
 })
