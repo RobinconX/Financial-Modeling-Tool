@@ -16,7 +16,7 @@ import type {
   ValuationBasis,
 } from '../types'
 import { scenarioTotals } from './incomeCost'
-import { fixedAmountToUsd, fromDisplay, toDisplay } from './fx'
+import { amountToDisplay, fixedAmountToUsd, fromDisplay, toDisplay } from './fx'
 import {
   effectiveMarketCap,
   impliedSharePrice,
@@ -761,6 +761,43 @@ export function getDeposits(portfolio: SavedPortfolio): PortfolioDeposit[] {
     if (!a.isOpening && b.isOpening) return 1
     return a.year - b.year || a.id.localeCompare(b.id)
   })
+}
+
+/** Opening deposit row when present (nominal amount + optional currency). */
+export function openingDeposit(portfolio: SavedPortfolio): PortfolioDeposit | null {
+  const opening = getDeposits(portfolio).find((d) => d.isOpening)
+  if (opening && Number.isFinite(opening.amount) && opening.amount >= 0) return opening
+  return null
+}
+
+/** Opening cash in USD book units (live spot for CHF nominal rows). */
+export function openingCashUsd(
+  portfolio: SavedPortfolio,
+  usdToChf: number | null,
+): number {
+  const opening = openingDeposit(portfolio)
+  if (opening) {
+    return fixedAmountToUsd(opening.amount, opening.currency ?? 'USD', usdToChf)
+  }
+  return getOpeningCash(portfolio)
+}
+
+/** Opening cash in the active display currency (matches Cash tab opening row). */
+export function openingCashDisplay(
+  portfolio: SavedPortfolio,
+  displayCurrency: DisplayCurrency,
+  usdToChf: number | null,
+): number {
+  const opening = openingDeposit(portfolio)
+  if (opening) {
+    return amountToDisplay(
+      opening.amount,
+      opening.currency ?? 'USD',
+      displayCurrency,
+      usdToChf,
+    )
+  }
+  return toDisplay(getOpeningCash(portfolio), displayCurrency, usdToChf)
 }
 
 /** Opening cash (Now bar) — from isOpening deposit, or legacy currentCash if present. */

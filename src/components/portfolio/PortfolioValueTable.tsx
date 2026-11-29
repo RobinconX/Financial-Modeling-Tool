@@ -7,7 +7,7 @@ import {
   actionTradePrice,
   depositInYear,
   getActions,
-  getOpeningCash,
+  openingCashUsd,
   holdingDisplayName,
   holdingLiveValue,
   orderPortfolioGridDisplayRows,
@@ -47,10 +47,11 @@ function buildNowValues(
   grid: PortfolioGrid,
   portfolio: SavedPortfolio,
   scenarios: SavedScenario[],
+  usdToChf: number | null,
 ): Map<string, number | null> {
   const byScenario = new Map(scenarios.map((s) => [s.id, s]))
   const holdingsById = new Map(portfolio.holdings.map((h) => [h.id, h]))
-  const opening = getOpeningCash(portfolio)
+  const opening = openingCashUsd(portfolio, usdToChf)
   const byKey = new Map<string, number | null>()
 
   let equitySum = 0
@@ -103,8 +104,8 @@ export function PortfolioValueTable({
 
   const nowByKey = useMemo(() => {
     if (!portfolio) return null
-    return buildNowValues(grid, portfolio, scenarios)
-  }, [grid, portfolio, scenarios])
+    return buildNowValues(grid, portfolio, scenarios, usdToChf)
+  }, [grid, portfolio, scenarios, usdToChf])
 
   const currentYearIdx = grid.years.indexOf(currentYear)
 

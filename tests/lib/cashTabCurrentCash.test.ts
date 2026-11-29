@@ -1,28 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { cashTabCurrentCashDisplay } from '../../src/lib/portfolioCashTab'
-import { getOpeningCash, newPortfolio } from '../../src/lib/portfolio'
-import { toDisplay } from '../../src/lib/fx'
+import {
+  newOpeningDeposit,
+  newPortfolio,
+  openingCashDisplay,
+} from '../../src/lib/portfolio'
 
 describe('cashTabCurrentCashDisplay', () => {
-  it('matches Cash tab Current cash summary (opening only)', () => {
+  it('matches openingCashDisplay (Cash tab opening row)', () => {
     const portfolio = {
       ...newPortfolio('P'),
       id: 'p1',
       deposits: [
         {
-          id: 'd1',
-          year: 2026,
-          amount: 25_000,
-          isOpening: true,
-          source: 'fixed' as const,
+          ...newOpeningDeposit(25_000, 2026),
           currency: 'USD' as const,
         },
       ],
     }
-    const openingUsd = getOpeningCash(portfolio)
-    expect(cashTabCurrentCashDisplay(portfolio, 'USD', null)).toBe(openingUsd)
-    expect(cashTabCurrentCashDisplay(portfolio, 'CHF', 0.9)).toBe(
-      toDisplay(openingUsd, 'CHF', 0.9),
+    expect(cashTabCurrentCashDisplay(portfolio, 'USD', null)).toBe(
+      openingCashDisplay(portfolio, 'USD', null),
     )
+    expect(cashTabCurrentCashDisplay(portfolio, 'CHF', 0.9)).toBe(
+      openingCashDisplay(portfolio, 'CHF', 0.9),
+    )
+  })
+
+  it('does not double-FX a CHF nominal opening', () => {
+    const portfolio = {
+      ...newPortfolio('P'),
+      deposits: [{ ...newOpeningDeposit(90_000, 2026), currency: 'CHF' as const }],
+    }
+    expect(cashTabCurrentCashDisplay(portfolio, 'CHF', 0.9)).toBe(90_000)
   })
 })

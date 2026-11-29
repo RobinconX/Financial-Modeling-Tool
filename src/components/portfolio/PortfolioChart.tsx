@@ -34,7 +34,7 @@ import type {
 import {
   buildPortfolioChartData,
   cashAtYear,
-  getOpeningCash,
+  openingCashUsd,
   PERPETUAL_GROWTH_CHART_KEY,
   PERPETUAL_GROWTH_COLOR,
   PORTFOLIO_ACTUAL_COLOR,
@@ -210,7 +210,7 @@ export function PortfolioChart({
         const next = convertPoint(p, activeCurrency, usdToChf, keys)
         let cashUsd: number | null = null
         if (p.isNow) {
-          cashUsd = getOpeningCash(portfolio)
+          cashUsd = openingCashUsd(portfolio, usdToChf)
         } else if (!p.isActual && !p.isEmpty && p.year != null) {
           const i = grid.years.indexOf(p.year)
           const fromGrid = i >= 0 ? cashRow?.values[i] : null

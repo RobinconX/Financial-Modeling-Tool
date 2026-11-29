@@ -2,6 +2,7 @@ import type { PortfolioExternalCashFlow, PortfolioTrade, SavedPortfolio, SavedSc
 import type { PriceHistoryPoint } from './priceHistory'
 import { isOccSymbol, parseOccSymbol } from './optionContract'
 import type { PerfDisplayContext } from './portfolioTradeFx'
+import { openingCashDisplay } from './portfolio'
 import { externalCfByDate, externalWireNetBeforeDate } from './portfolioExternalCash'
 import { stepDerivedCashWithImplied } from './portfolioDerivedCash'
 import { tradeDayNetCashFlow } from './portfolioReturnMetrics'
@@ -223,6 +224,13 @@ export function buildFullReturnProgression(
     return emptyResult(twrMethod)
   }
 
+  /** Cash-tab opening (USD/CHF nominal → perf display). Settlement cash from trades/wires is separate. */
+  const openingCashBaseline = openingCashDisplay(
+    portfolio,
+    perfCtx.displayCurrency,
+    perfCtx.usdToChf,
+  )
+
   const missingHistory = new Set<string>()
   const staleHistory = new Set<string>()
   const points: ReturnProgressionPoint[] = []
@@ -370,7 +378,7 @@ export function buildFullReturnProgression(
 
     const valueChartNav =
       valuePositionsNav != null && Number.isFinite(derivedCash)
-        ? valuePositionsNav + derivedCash
+        ? valuePositionsNav + derivedCash + openingCashBaseline
         : null
 
     points.push({
