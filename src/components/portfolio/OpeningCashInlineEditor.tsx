@@ -2,12 +2,11 @@ import { useEffect, useState } from 'react'
 import type { DisplayCurrency, SavedPortfolio } from '../../types'
 import {
   getDeposits,
-  getOpeningCash,
   newOpeningDeposit,
   normalizePortfolioCashModel,
+  openingCashDisplay,
 } from '../../lib/portfolio'
 import { formatMoney, parseMoney } from '../../lib/format'
-import { toDisplay } from '../../lib/fx'
 import { AnchorPopover } from '../common/AnchorPopover'
 
 type Props = {
@@ -29,8 +28,7 @@ export function OpeningCashInlineEditor({
 }: Props) {
   const currentYear = new Date().getFullYear()
   const [open, setOpen] = useState(false)
-  const openingUsd = valueUsdBook ?? getOpeningCash(portfolio)
-  const openingDisplay = toDisplay(openingUsd, displayCurrency, usdToChf)
+  const openingDisplay = openingCashDisplay(portfolio, displayCurrency, usdToChf)
   const [draft, setDraft] = useState(String(Math.round(openingDisplay * 100) / 100))
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 import type { DisplayCurrency, SavedPortfolio, SavedScenario } from '../types'
 import { toDisplay } from './fx'
-import { cashAtYear, getOpeningCash } from './portfolio'
+import { cashAtYear, openingCashDisplay } from './portfolio'
 
 /** Same number as Cash tab summary “Current cash:” and the opening row (not Cash after year). */
 export function cashTabCurrentCashDisplay(
@@ -8,7 +8,7 @@ export function cashTabCurrentCashDisplay(
   displayCurrency: DisplayCurrency,
   usdToChf: number | null,
 ): number {
-  return toDisplay(getOpeningCash(portfolio), displayCurrency, usdToChf)
+  return openingCashDisplay(portfolio, displayCurrency, usdToChf)
 }
 
 export const CASH_TAB_SOURCE_LABEL =

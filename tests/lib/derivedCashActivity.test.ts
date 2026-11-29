@@ -53,7 +53,8 @@ describe('derivedSettlementCashToday', () => {
     const last = prog.points.at(-1)!
     const cash = derivedSettlementCashToday(trades, '2024-03-01', wires, perfCtx)
     expect(cash).toBeCloseTo(4000, 4)
-    expect(last.valueChartNav! - last.positionsNav!).toBeCloseTo(cash, 4)
+    const opening = 0
+    expect(last.valueChartNav! - last.positionsNav!).toBeCloseTo(cash + opening, 4)
   })
 
   it('wires-only books use walked cash from first wire date', () => {

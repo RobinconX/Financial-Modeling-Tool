@@ -173,6 +173,78 @@ describe('valueChartNav (Performance Value series)', () => {
     expect(pt.valueChartNav).not.toBeCloseTo(chartTab, 0)
   })
 
+  it('includes Cash tab opening cash without double-counting settlement', () => {
+    const book: SavedPortfolio = {
+      ...newPortfolio('Open'),
+      id: 'p1',
+      deposits: [{ id: 'd1', year: 2024, amount: 5000, isOpening: true, currency: 'USD' }],
+    }
+    const trades = [buy('AAPL', '2024-04-01', 10, 100)]
+    const wires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w',
+        portfolioId: 'p1',
+        flowDate: '2024-04-01',
+        amount: 1000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+    ]
+    const histories = {
+      AAPL: [{ date: '2024-04-01', close: 100 }],
+    }
+    const r = buildFullReturnProgression({
+      trades,
+      portfolio: book,
+      scenarios: [],
+      historiesBySymbol: histories,
+      asOfDate: '2024-04-01',
+      perfCtx,
+      externalFlows: wires,
+    })
+    const pt = r.points.find((p) => p.date === '2024-04-01')!
+    expect(pt.positionsNav).toBeCloseTo(1000, 4)
+    expect(pt.valueChartNav).toBeCloseTo(6000, 4)
+  })
+
+  it('includes CHF nominal opening in Value when display is CHF', () => {
+    const chfCtx: PerfDisplayContext = {
+      displayCurrency: 'CHF',
+      usdToChf: 0.9,
+      quoteCurrencyBySymbol: {},
+    }
+    const book: SavedPortfolio = {
+      ...newPortfolio('CHF'),
+      id: 'p1',
+      deposits: [
+        { id: 'd1', year: 2024, amount: 90_000, isOpening: true, currency: 'CHF' },
+      ],
+    }
+    const trades = [buy('AAPL', '2024-05-01', 1, 100)]
+    const wires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w',
+        portfolioId: 'p1',
+        flowDate: '2024-05-01',
+        amount: 100,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+    ]
+    const histories = { AAPL: [{ date: '2024-05-01', close: 100 }] }
+    const r = buildFullReturnProgression({
+      trades,
+      portfolio: book,
+      scenarios: [],
+      historiesBySymbol: histories,
+      asOfDate: '2024-05-01',
+      perfCtx: chfCtx,
+      externalFlows: wires,
+    })
+    const pt = r.points.find((p) => p.date === '2024-05-01')!
+    expect(pt.valueChartNav! - pt.positionsNav!).toBeGreaterThanOrEqual(89_000)
+  })
+
   it('uses live snapshot marks on the live calendar day', () => {
     const live = todayIsoDate()
     const book: SavedPortfolio = {
