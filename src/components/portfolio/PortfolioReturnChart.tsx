@@ -212,12 +212,27 @@ function returnProgressionSeriesLabel(mode: ReturnChartMode): string {
   return 'TWR (cumulative)'
 }
 
-export function chartPortfolioValueMoney(
-  p: ReturnProgressionPoint,
-): number | null {
+export function chartPortfolioValueMoney(p: ReturnProgressionPoint): number | null {
+  if (p.chartTabValue != null && Number.isFinite(p.chartTabValue)) return p.chartTabValue
   if (p.fullNavEod != null && Number.isFinite(p.fullNavEod)) return p.fullNavEod
   if (p.positionsNav != null && Number.isFinite(p.positionsNav)) return p.positionsNav
   return null
+}
+
+const MIN_NET_FOR_RETURN_PCT = 0.01
+
+/** Value mode Return tooltip: money plus (Return ÷ Net invested)% when net is meaningful. */
+export function formatValueModeReturnTooltipLine(
+  returnAmt: number,
+  netInvested: number | null,
+  displayCurrency: DisplayCurrency,
+): string {
+  const money = formatMoney(returnAmt, displayCurrency)
+  if (netInvested == null || !Number.isFinite(netInvested)) return money
+  if (Math.abs(netInvested) < MIN_NET_FOR_RETURN_PCT) return money
+  const pct = (returnAmt / netInvested) * 100
+  if (!Number.isFinite(pct)) return money
+  return `${money}  (${pct.toFixed(1)}%)`
 }
 
 function formatReturnProgressionValue(
@@ -232,7 +247,9 @@ export function progressionPctChartValue(
   p: ReturnProgressionPoint,
   mode: ReturnChartMode,
 ): number | null {
-  if (mode === 'value') return progressionMoneyValue(chartPortfolioValueMoney(p))
+  if (mode === 'value') {
+    return progressionMoneyValue(chartPortfolioValueMoney(p))
+  }
   if (mode === 'twr') return p.twrPct != null ? p.twrPct * 100 : null
   return null
 }
@@ -482,7 +499,13 @@ export function ReturnProgressionTooltip({
           <div className="flex items-center justify-between gap-4">
             <span className="text-white/50">Return</span>
             <span className="tabular-nums text-white/75">
-              {formatMoney(returnAmt, displayCurrency)}
+              {mode === 'value' && netInvested != null
+                ? formatValueModeReturnTooltipLine(
+                    returnAmt,
+                    netInvested,
+                    displayCurrency,
+                  )
+                : formatMoney(returnAmt, displayCurrency)}
             </span>
           </div>
         ) : null}
