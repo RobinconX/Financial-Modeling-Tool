@@ -1069,7 +1069,7 @@ In **Settings → Portfolio cash**, choose **Separate per portfolio** (default) 
 
 ### Cash & deposits
 
-- **Opening row** — **Current cash (Cash tab)** / **Current cash (opening)** for this calendar year (cannot be removed). Amounts you type are stored as **USD or CHF nominal** on the row (same as the portfolio **display currency** when you save); the other display currency uses **live USD/CHF spot**. **Performance → Activity** and **Chart Now** use the same opening figure. **Performance → Value** also counts this as the cash leg alongside settlement cash from logged trades and wires (not double-counted: opening is static; wires and trade proceeds move settlement cash only).
+- **Opening row** — **Current cash (Cash tab)** / **Current cash (opening)** for this calendar year (cannot be removed). Amounts you type are stored as **USD or CHF nominal** on the row (same as the portfolio **display currency** when you save); the other display currency uses **live USD/CHF spot**. **Performance → Activity** and **Chart Now** use this opening figure. **Performance → Value** uses **per-day settlement cash** from the Trade log (wires on their dates + trade proceeds); it does **not** add the opening row on every historical day — log a **wire** if that cash should move Value on a specific date.
 - **+ Deposit** — explicit year rows: **Fixed** amount or **% of net surplus** from a linked Budget scenario (needs FX when surplus is CHF and book is USD)
 - **Perpetual yearly** — after the last explicit deposit year, repeat a fixed or surplus-linked amount each year
 - **Copy cash…** — per-portfolio mode only: push opening + deposits + perpetual row to other books
@@ -1309,7 +1309,7 @@ Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggl
 
 > **Wire CSV:** paste flowDate,direction,amount,currency in the Trade log when **Wires** is selected.
 
-- **Value** — each day is **full book value** in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **Cash tab opening (current cash)** as a fixed cash position, plus **settlement cash** from logged wires and internal trades (buy/sell proceeds stay in the portfolio; only withdrawals shrink value). Opening cash is not added again when wires duplicate the same money — settlement cash walks trades and Performance wires only. A stock sale does not drop Value — proceeds move to settlement cash. **Net invested** overlay is cumulative wires only (not implied top-ups). **TWR** linking still uses positions + floored settlement cash only (not the Cash-tab opening baseline).
+- **Value** — each day is **full book value** in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **settlement cash through that day** (Performance **wires** on each wire date, including any pre–first-trade seed, plus buy/sell cash from trades). Cash does **not** repeat the Cash-tab opening row on every day — only what the wire and trade ledger implies by that date. A stock sale does not drop Value — proceeds stay in settlement cash. Only logged **withdrawals** shrink cash. **Activity → Current cash (Cash tab)** is still the opening row, not this cash leg. **Net invested** overlay is cumulative wires only (not implied top-ups). **TWR** linking uses the same floored settlement cash on positions (no Cash-tab opening baseline).
 
 ### Net invested overlay
 

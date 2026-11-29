@@ -44,7 +44,7 @@ describe('opening cash currency', () => {
     expect(openingCashUsd(resolved, 0.9)).toBeCloseTo(100_000, 0)
   })
 
-  it('Value chart cash leg includes opening separate from settlement walk', () => {
+  it('Value chart does not add Cash tab opening to valueChartNav', () => {
     const perfCtx: PerfDisplayContext = {
       displayCurrency: 'USD',
       usdToChf: null,
@@ -77,7 +77,8 @@ describe('opening cash currency', () => {
       externalFlows: [],
     })
     const pt = r.points.find((p) => p.date === '2024-02-01')!
-    expect(pt.valueChartNav).toBeGreaterThanOrEqual(3_000)
+    expect(openingCashDisplay(book, 'USD', null)).toBe(3_000)
+    expect(pt.valueChartNav).toBeCloseTo(100, 4)
   })
 
   it('missing currency stays USD nominal (no silent rewrite)', () => {
