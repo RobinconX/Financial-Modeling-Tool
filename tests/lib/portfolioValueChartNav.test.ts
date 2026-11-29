@@ -173,76 +173,85 @@ describe('valueChartNav (Performance Value series)', () => {
     expect(pt.valueChartNav).not.toBeCloseTo(chartTab, 0)
   })
 
-  it('includes Cash tab opening cash without double-counting settlement', () => {
+  it('does not add Cash tab opening to the first chart point', () => {
     const book: SavedPortfolio = {
       ...newPortfolio('Open'),
       id: 'p1',
       deposits: [{ id: 'd1', year: 2024, amount: 5000, isOpening: true, currency: 'USD' }],
     }
-    const trades = [buy('AAPL', '2024-04-01', 10, 100)]
+    const trades = [buy('AAPL', '2022-05-09', 10, 100)]
     const wires: PortfolioExternalCashFlow[] = [
       {
         id: 'w',
         portfolioId: 'p1',
-        flowDate: '2024-04-01',
+        flowDate: '2022-05-09',
         amount: 1000,
         direction: 'deposit',
         currency: 'USD',
       },
     ]
     const histories = {
-      AAPL: [{ date: '2024-04-01', close: 100 }],
+      AAPL: [{ date: '2022-05-09', close: 100 }],
     }
     const r = buildFullReturnProgression({
       trades,
       portfolio: book,
       scenarios: [],
       historiesBySymbol: histories,
-      asOfDate: '2024-04-01',
+      asOfDate: '2022-05-09',
       perfCtx,
       externalFlows: wires,
     })
-    const pt = r.points.find((p) => p.date === '2024-04-01')!
-    expect(pt.positionsNav).toBeCloseTo(1000, 4)
-    expect(pt.valueChartNav).toBeCloseTo(6000, 4)
+    const first = r.points[0]!
+    expect(first.date).toBe('2022-05-09')
+    expect(first.valueChartNav).toBeCloseTo(1000, 4)
+    expect(first.valueChartNav).not.toBeCloseTo(6000, 0)
   })
 
-  it('includes CHF nominal opening in Value when display is CHF', () => {
-    const chfCtx: PerfDisplayContext = {
-      displayCurrency: 'CHF',
-      usdToChf: 0.9,
-      quoteCurrencyBySymbol: {},
-    }
+  it('does not apply a 2023 wire to 2022 Value points', () => {
     const book: SavedPortfolio = {
-      ...newPortfolio('CHF'),
+      ...newPortfolio('Y'),
       id: 'p1',
-      deposits: [
-        { id: 'd1', year: 2024, amount: 90_000, isOpening: true, currency: 'CHF' },
-      ],
+      deposits: [{ id: 'd1', year: 2026, amount: 50_000, isOpening: true, currency: 'USD' }],
     }
-    const trades = [buy('AAPL', '2024-05-01', 1, 100)]
+    const trades = [buy('AAPL', '2022-05-09', 10, 100)]
     const wires: PortfolioExternalCashFlow[] = [
       {
-        id: 'w',
+        id: 'w22',
         portfolioId: 'p1',
-        flowDate: '2024-05-01',
-        amount: 100,
+        flowDate: '2022-05-09',
+        amount: 1000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+      {
+        id: 'w23',
+        portfolioId: 'p1',
+        flowDate: '2023-01-04',
+        amount: 10_000,
         direction: 'deposit',
         currency: 'USD',
       },
     ]
-    const histories = { AAPL: [{ date: '2024-05-01', close: 100 }] }
+    const histories = {
+      AAPL: [
+        { date: '2022-05-09', close: 100 },
+        { date: '2023-01-04', close: 100 },
+      ],
+    }
     const r = buildFullReturnProgression({
       trades,
       portfolio: book,
       scenarios: [],
       historiesBySymbol: histories,
-      asOfDate: '2024-05-01',
-      perfCtx: chfCtx,
+      asOfDate: '2023-01-04',
+      perfCtx,
       externalFlows: wires,
     })
-    const pt = r.points.find((p) => p.date === '2024-05-01')!
-    expect(pt.valueChartNav! - pt.positionsNav!).toBeGreaterThanOrEqual(89_000)
+    const p2022 = r.points.find((p) => p.date === '2022-05-09')!
+    const p2023 = r.points.find((p) => p.date === '2023-01-04')!
+    expect(p2022.valueChartNav!).toBeLessThan(p2023.valueChartNav!)
+    expect(p2022.valueChartNav! - p2022.positionsNav!).toBeCloseTo(0, 4)
   })
 
   it('uses live snapshot marks on the live calendar day', () => {
