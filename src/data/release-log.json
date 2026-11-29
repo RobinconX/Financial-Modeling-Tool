@@ -1,7 +1,7 @@
 [
   {
     "releasedAt": "2026-11-29",
-    "prodSha": "pending",
+    "prodSha": "fd0c0e2530f73a598b6e4ff1cc33f779f44831fa",
     "headline": "Performance wires, Value & TWR, Cash tab currency",
     "notes": [
       "Return progression adds **TWR** on full NAV (positions + settlement cash) when you log Performance **wires**; without wires, an approximate equity TWR remains. **Value** charts daily portfolio value from ledger marks and per-day settlement cash (wires on their dates + trade buy/sell proceeds; sells do not drop Value).",
@@ -11,8 +11,7 @@
       "**Activity** aligns **Current cash** with the Cash tab opening row (USD/CHF nominal display); trade export/import can round-trip **wires** in JSON.",
       "Cash tab opening respects **CHF or USD** nominal storage; Chart Now and editors use the active display currency.",
       "Option lifecycle on the timeline, assign/exercise linked equity rows, whole-book Options P/L panel, trade ledger recovery, and snapshot export of historical FX cache."
-    ],
-    "pending": true
+    ]
   },
   {
     "releasedAt": "2026-11-22",
