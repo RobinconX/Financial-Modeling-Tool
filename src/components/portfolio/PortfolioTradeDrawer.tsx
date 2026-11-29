@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type {
   DisplayCurrency,
+  PortfolioExternalCashFlow,
   PortfolioTrade,
   PortfolioTradeEvent,
   PortfolioTradeInstrument,
@@ -8,6 +9,7 @@ import type {
   SavedPortfolio,
   SavedScenario,
 } from '../../types'
+import type { PerformanceLogDrawerKind } from '../../lib/performanceTradeLog'
 import { optionLabel, parseOccSymbol } from '../../lib/optionContract'
 import {
   contractFieldsFromOcc,
@@ -35,6 +37,9 @@ import {
 type Props = {
   open: boolean
   draft: PortfolioTrade | null
+  flowDraft: PortfolioExternalCashFlow | null
+  logKind: PerformanceLogDrawerKind
+  onLogKindChange: (kind: PerformanceLogDrawerKind) => void
   portfolio: SavedPortfolio
   scenarios: SavedScenario[]
   bookTrades: PortfolioTrade[]
@@ -42,6 +47,8 @@ type Props = {
   quoteCurrencyBySymbol?: Record<string, DisplayCurrency>
   onClose: () => void
   onSave: (trade: PortfolioTrade) => boolean
+  onSaveFlow: (flow: PortfolioExternalCashFlow) => boolean
+  editingExistingWire?: boolean
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
@@ -55,6 +62,9 @@ function FieldLabel({ children }: { children: ReactNode }) {
 export function PortfolioTradeDrawer({
   open,
   draft,
+  flowDraft,
+  logKind,
+  onLogKindChange,
   portfolio,
   scenarios,
   bookTrades,
@@ -62,6 +72,8 @@ export function PortfolioTradeDrawer({
   quoteCurrencyBySymbol = {},
   onClose,
   onSave,
+  onSaveFlow,
+  editingExistingWire = false,
 }: Props) {
   const [symbol, setSymbol] = useState('')
   const [side, setSide] = useState<PortfolioTradeSide>('buy')
@@ -77,9 +89,27 @@ export function PortfolioTradeDrawer({
   const [holdingId, setHoldingId] = useState<string | undefined>()
   const [linkedTradeId, setLinkedTradeId] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [wireDirection, setWireDirection] =
+    useState<PortfolioExternalCashFlow['direction']>('deposit')
+  const [wireAmount, setWireAmount] = useState('')
+  const [wireCurrency, setWireCurrency] = useState<DisplayCurrency>('USD')
+  const [wireDate, setWireDate] = useState(todayIsoDate())
+  const [wireNote, setWireNote] = useState('')
 
   useEffect(() => {
-    if (!open || !draft) return
+    if (!open || logKind !== 'wire' || !flowDraft) return
+    setWireDate(flowDraft.flowDate)
+    setWireDirection(flowDraft.direction)
+    setWireAmount(
+      flowDraft.amount > 0 ? formatInputNumber(flowDraft.amount, 2) : '',
+    )
+    setWireCurrency(flowDraft.currency)
+    setWireNote(flowDraft.note ?? '')
+    setError(null)
+  }, [open, logKind, flowDraft])
+
+  useEffect(() => {
+    if (!open || !draft || logKind === 'wire') return
     const byId = draft.holdingId
       ? equityHoldingForTradePrefill(portfolio, scenarios, {
           holdingId: draft.holdingId,
@@ -104,10 +134,15 @@ export function PortfolioTradeDrawer({
     setHoldingId(draft.holdingId ?? byId?.id)
     setLinkedTradeId(draft.linkedTradeId ?? '')
     setError(null)
-  }, [open, draft, portfolio, scenarios, quoteCurrencyBySymbol])
+  }, [open, draft, portfolio, scenarios, quoteCurrencyBySymbol, logKind])
+
+  useEffect(() => {
+    if (logKind === 'equity') setInstrument('equity')
+    if (logKind === 'option') setInstrument('option')
+  }, [logKind])
 
   const optionContractFields = useMemo(() => {
-    if (instrument !== 'option' || !symbol.trim()) return null
+    if (logKind === 'wire' || instrument !== 'option' || !symbol.trim()) return null
     const parsed =
       parseOccSymbol(symbol.trim().toUpperCase()) ?? parseIbOptionDescription(symbol)
     if (!parsed) return null
@@ -222,10 +257,33 @@ export function PortfolioTradeDrawer({
     quoteCurrencyBySymbol,
   ])
 
-  if (!open || !draft) return null
+  if (!open) return null
+  if (logKind === 'wire' && !flowDraft) return null
+  if (logKind !== 'wire' && !draft) return null
+
+  const handleWireSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!flowDraft) return
+    const amt = Math.abs(Number(wireAmount))
+    const flowDate = wireDate.slice(0, 10)
+    if (!flowDate || !Number.isFinite(amt) || amt <= 0) {
+      setError('Check date, amount, and direction.')
+      return
+    }
+    const ok = onSaveFlow({
+      ...flowDraft,
+      flowDate,
+      amount: amt,
+      direction: wireDirection,
+      currency: wireCurrency,
+      note: wireNote.trim() || undefined,
+    })
+    if (ok) onClose()
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (!draft) return
     const sharesN = Number(shares)
     const priceN = Number(price)
     const feesN = fees.trim() === '' ? 0 : Number(fees)
@@ -268,6 +326,15 @@ export function PortfolioTradeDrawer({
     if (ok) onClose()
   }
 
+  const drawerTitle =
+    logKind === 'wire'
+      ? editingExistingWire
+        ? 'Edit wire'
+        : 'Log wire'
+      : draft?.id && (draft?.price ?? 0) > 0
+        ? 'Edit trade'
+        : 'Log trade'
+
   return (
     <div
       className="fixed inset-0 z-[55] flex justify-end bg-black/60"
@@ -277,13 +344,11 @@ export function PortfolioTradeDrawer({
       <aside
         className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#121820] shadow-2xl"
         role="dialog"
-        aria-label={draft.shares ? 'Edit trade' : 'Log trade'}
+        aria-label={drawerTitle}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-          <h3 className="text-sm font-semibold text-white">
-            {draft.id && draft.price > 0 ? 'Edit trade' : 'Log trade'}
-          </h3>
+          <h3 className="text-sm font-semibold text-white">{drawerTitle}</h3>
           <button
             type="button"
             className="rounded px-2 py-1 text-sm text-white/50 hover:bg-white/10 hover:text-white"
@@ -293,26 +358,94 @@ export function PortfolioTradeDrawer({
           </button>
         </div>
 
-        <form className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4" onSubmit={handleSubmit}>
+        <form
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
+          onSubmit={logKind === 'wire' ? handleWireSubmit : handleSubmit}
+        >
           <div>
-            <FieldLabel>Instrument</FieldLabel>
-            <div className="inline-flex gap-1" role="group" aria-label="Equity or option">
-              {(['equity', 'option'] as const).map((k) => (
+            <FieldLabel>Type</FieldLabel>
+            <div className="inline-flex gap-1" role="group" aria-label="Equity, option, or wire">
+              {(['equity', 'option', 'wire'] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
                   className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize ${
-                    instrument === k
+                    logKind === k
                       ? 'bg-emerald-500/25 text-emerald-200'
                       : 'bg-white/5 text-white/55 hover:text-white'
                   }`}
-                  onClick={() => setInstrument(k)}
+                  onClick={() => onLogKindChange(k)}
                 >
                   {k}
                 </button>
               ))}
             </div>
           </div>
+          {logKind === 'wire' ? (
+            <>
+              <div>
+                <FieldLabel>Date</FieldLabel>
+                <input
+                  type="date"
+                  className="input"
+                  value={wireDate}
+                  onChange={(e) => setWireDate(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <FieldLabel>Direction</FieldLabel>
+                <select
+                  className="input !py-1.5 !text-xs"
+                  value={wireDirection}
+                  onChange={(e) =>
+                    setWireDirection(
+                      e.target.value === 'withdrawal' ? 'withdrawal' : 'deposit',
+                    )
+                  }
+                >
+                  <option value="deposit">Deposit</option>
+                  <option value="withdrawal">Withdrawal</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <FieldLabel>Amount</FieldLabel>
+                  <input
+                    className="input tabular-nums"
+                    inputMode="decimal"
+                    value={wireAmount}
+                    onChange={(e) => setWireAmount(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <FieldLabel>Currency</FieldLabel>
+                  <select
+                    className="input"
+                    value={wireCurrency}
+                    onChange={(e) =>
+                      setWireCurrency(e.target.value === 'CHF' ? 'CHF' : 'USD')
+                    }
+                  >
+                    <option value="USD">USD</option>
+                    <option value="CHF">CHF</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <FieldLabel>Note (optional)</FieldLabel>
+                <textarea
+                  className="input min-h-[4rem] resize-y"
+                  value={wireNote}
+                  onChange={(e) => setWireNote(e.target.value)}
+                  maxLength={500}
+                />
+              </div>
+            </>
+          ) : null}
+          {logKind !== 'wire' ? (
+            <>
           {instrument === 'option' ? (
             <div>
               <FieldLabel>Event</FieldLabel>
@@ -525,6 +658,9 @@ export function PortfolioTradeDrawer({
             />
           </div>
 
+          </>
+          ) : null}
+
           {error ? (
             <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
               {error}
@@ -536,7 +672,7 @@ export function PortfolioTradeDrawer({
               Cancel
             </button>
             <button type="submit" className="btn-primary flex-1">
-              Save trade
+              {logKind === 'wire' ? 'Save wire' : 'Save trade'}
             </button>
           </div>
         </form>

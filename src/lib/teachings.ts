@@ -1262,7 +1262,9 @@ The **Performance** tab is an **executed trade ledger** (equities and **listed o
 
 Use **Edit** or **Delete** on any row in the trade log. When a trade was saved with a **holdingId** link, expand the log to see **Position** and jump to that row in **Positions**.
 
-The **Trade log** also lists each logged **deposit** and **withdrawal** (Wire transfers) on its flow date, sorted with trades — labeled **Deposit** or **Withdrawal**, amount in display currency, optional **note**. Wire rows are read-only here (edit under **Wire transfers**); they do not change trade stats or TWR math. **Implied** settlement-cash top-ups stay only under Wire transfers, not in the log.
+**+ Trade** opens **Equity**, **Option**, or **Wire**. Wires are deposits and withdrawals for TWR (not Cash-tab year deposits).
+
+The **Trade log** lists trades and wires on one timeline. Filter **All | Equities | Options | Wires** (saved per book). **Equities** respect the scope select; **Options** and **Wires** are whole-book. Wire rows show **Deposit** or **Withdrawal** with amount in display currency; **Edit** and **Delete** in the log. Paste wire **CSV** when **Wires** is selected. **Implied** TWR cash top-ups appear in a compact list and the return-chart footnote — not as wires and not in deposit totals.
 
 ### Scope
 
@@ -1277,7 +1279,7 @@ The header **select** switches **equity** scope only (**Whole portfolio** or one
 
 ### Stats blocks
 
-- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. When the book has **Wire transfers**, **Total deposits** and **Total withdrawals** (display currency, same FX as wires) appear here too. The section shows when there are trades **or** wires.
+- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Cash** shows today’s derived settlement cash (same leg as **Value** on the return chart). When wires are logged, **Total deposits** and **Total withdrawals** appear here too (not implied top-ups). The section shows when there are trades **or** wires.
 - **Position** (single ticker) — ledger shares, average cost / breakeven, gross buys, sell proceeds, % sold, open cost basis, current value
 - **TWR** — time-weighted return **per ticker** from daily price history (lazy fetch, shared cache with Comparables); shows **Unavailable** when history cannot cover the holding window
 
@@ -1303,9 +1305,9 @@ Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the
 
 ### Chart modes
 
-- **TWR** — cumulative linked time-weighted return on **full NAV** (positions + **floored derived settlement cash**) when you log **Wire transfers (TWR)** on Performance (deposits / withdrawals — **not** Cash-tab year deposits). Daily link: (end full NAV − start full NAV − external flow) ÷ (start full NAV + external flow), **ECB trade-date FX** on marks and flows when loaded. Buys, sells, and option lifecycle events are **internal** (they move cash and positions, not external flow). With **no** wire rows, FMT falls back to an **approximate** IBKR-style link on **positions-only** NAV (trade-day cash neutralization); a muted chart note says so.
+- **TWR** — cumulative linked time-weighted return on **full NAV** (positions + **floored derived settlement cash**) when you log **wires** in the Trade log (deposits / withdrawals — **not** Cash-tab year deposits). Daily link: (end full NAV − start full NAV − external flow) ÷ (start full NAV + external flow), **ECB trade-date FX** on marks and flows when loaded. Buys, sells, and option lifecycle events are **internal** (they move cash and positions, not external flow). With **no** wire rows, FMT falls back to an **approximate** IBKR-style link on **positions-only** NAV (trade-day cash neutralization); a muted chart note says so.
 
-> **CSV (MVP):** paste flowDate,direction,amount,currency under wire transfers. Full IBKR cash-import is later.
+> **Wire CSV:** paste flowDate,direction,amount,currency in the Trade log when **Wires** is selected.
 
 - **Value** — each day is **full book value** in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **settlement cash** from logged wires (deposits and withdrawals step cash) and internal trades (buy/sell proceeds stay in the portfolio). A stock sale does not drop Value — proceeds move to cash. **Net invested** overlay is cumulative wires only (not implied top-ups). TWR linking still uses the same full-NAV math behind the scenes when wires exist.
 
@@ -1313,11 +1315,11 @@ Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the
 
 **Net invested** is its own toggle beside **Trades** (not inside the **TWR | Value** group). It works in **both** modes. When on, the chart draws cumulative **Net invested** as a filled area plus line. In **Value** mode it shares the **left money axis** with portfolio value (one scale). In **TWR** mode the left axis stays **%**; the right money axis uses the **same dollar range** as portfolio value and net invested on screen (not a separate auto-scale on net invested alone).
 
-With **Wire transfers** logged, **Net invested** = cumulative external wires (deposits minus withdrawals) in display currency — same ledger as the wire table, stepped on each flow date (**ECB trade-date FX** when loaded). It is **not** buy notionals minus sell proceeds.
+With **wires** logged, **Net invested** = cumulative external wires (deposits minus withdrawals) in display currency — same ledger as the Trade log wire rows, stepped on each flow date (**ECB trade-date FX** when loaded). It is **not** buy notionals minus sell proceeds.
 
 With **no** wires (approximate TWR), **Net invested** still uses cumulative **trade net capital** (legacy overlay) so the chart stays usable until you log wires.
 
-Tooltip rows use **Portfolio value**, **TWR (cumulative)**, **Net invested**, and **Return** (money returned = portfolio value − net invested). In **Value** mode, **Return** also shows **(Return ÷ Net invested)** as a percent when net invested is large enough to be meaningful. When implied settlement-cash top-ups exist for TWR, a short footnote points to the wire section list.
+Tooltip rows use **Portfolio value**, **TWR (cumulative)**, **Net invested**, and **Return** (money returned = portfolio value − net invested). In **Value** mode, **Return** also shows **(Return ÷ Net invested)** as a percent when net invested is large enough to be meaningful. When implied settlement-cash top-ups exist for TWR, a short footnote points to the implied top-ups list.
 
 > **Marks on the chart:** **Past** days use the latest daily **history close** on or before that date (weekends/holidays carry the prior session). **Today** uses live **quote** or **manual** marks like the snapshot cards. A muted note under the chart lists missing history or carried closes more than seven days old on past dates.
 
