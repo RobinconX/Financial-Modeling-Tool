@@ -41,6 +41,13 @@ type Props = {
   usdToChf?: number | null
   onModeChange: (mode: ReturnChartMode) => void
   impliedCashTopUpCount?: number
+  chartLiveDay?: string | null
+  chartNowValue?: number | null
+}
+
+export type ChartValueAlignOptions = {
+  liveDay?: string | null
+  chartNowValue?: number | null
 }
 
 /** Progression amounts are already in display currency from the perf pipeline. */
@@ -214,10 +221,34 @@ function returnProgressionSeriesLabel(mode: ReturnChartMode): string {
 
 export function chartPortfolioValueMoney(
   p: ReturnProgressionPoint,
+  align?: ChartValueAlignOptions,
 ): number | null {
+  if (
+    align?.liveDay === p.date &&
+    align.chartNowValue != null &&
+    Number.isFinite(align.chartNowValue)
+  ) {
+    return align.chartNowValue
+  }
   if (p.fullNavEod != null && Number.isFinite(p.fullNavEod)) return p.fullNavEod
   if (p.positionsNav != null && Number.isFinite(p.positionsNav)) return p.positionsNav
   return null
+}
+
+const MIN_NET_FOR_RETURN_PCT = 0.01
+
+/** Value mode Return tooltip: money plus (Return ÷ Net invested)% when net is meaningful. */
+export function formatValueModeReturnTooltipLine(
+  returnAmt: number,
+  netInvested: number | null,
+  displayCurrency: DisplayCurrency,
+): string {
+  const money = formatMoney(returnAmt, displayCurrency)
+  if (netInvested == null || !Number.isFinite(netInvested)) return money
+  if (Math.abs(netInvested) < MIN_NET_FOR_RETURN_PCT) return money
+  const pct = (returnAmt / netInvested) * 100
+  if (!Number.isFinite(pct)) return money
+  return `${money}  (${pct.toFixed(1)}%)`
 }
 
 function formatReturnProgressionValue(
@@ -231,8 +262,11 @@ function formatReturnProgressionValue(
 export function progressionPctChartValue(
   p: ReturnProgressionPoint,
   mode: ReturnChartMode,
+  align?: ChartValueAlignOptions,
 ): number | null {
-  if (mode === 'value') return progressionMoneyValue(chartPortfolioValueMoney(p))
+  if (mode === 'value') {
+    return progressionMoneyValue(chartPortfolioValueMoney(p, align))
+  }
   if (mode === 'twr') return p.twrPct != null ? p.twrPct * 100 : null
   return null
 }
@@ -482,7 +516,13 @@ export function ReturnProgressionTooltip({
           <div className="flex items-center justify-between gap-4">
             <span className="text-white/50">Return</span>
             <span className="tabular-nums text-white/75">
-              {formatMoney(returnAmt, displayCurrency)}
+              {mode === 'value' && netInvested != null
+                ? formatValueModeReturnTooltipLine(
+                    returnAmt,
+                    netInvested,
+                    displayCurrency,
+                  )
+                : formatMoney(returnAmt, displayCurrency)}
             </span>
           </div>
         ) : null}
@@ -596,6 +636,7 @@ export function buildSignedReturnChartRows(
   mode: ReturnChartMode,
   _displayCurrency: DisplayCurrency = 'USD',
   _usdToChf: number | null = null,
+  align?: ChartValueAlignOptions,
 ): ChartRow[] {
   const base: {
     date: string
@@ -604,10 +645,10 @@ export function buildSignedReturnChartRows(
     portfolioValueMoney: number | null
   }[] = points.map((p) => ({
     date: p.date,
-    value: progressionPctChartValue(p, mode),
+    value: progressionPctChartValue(p, mode, align),
     netInvested:
       p.netInvested != null && Number.isFinite(p.netInvested) ? p.netInvested : null,
-    portfolioValueMoney: chartPortfolioValueMoney(p),
+    portfolioValueMoney: chartPortfolioValueMoney(p, align),
   }))
 
   const rows: ChartRow[] = []
@@ -695,14 +736,23 @@ export function PortfolioReturnChart({
   usdToChf = null,
   onModeChange,
   impliedCashTopUpCount = 0,
+  chartLiveDay = null,
+  chartNowValue = null,
 }: Props) {
+  const chartAlign = useMemo(
+    (): ChartValueAlignOptions => ({
+      liveDay: chartLiveDay,
+      chartNowValue,
+    }),
+    [chartLiveDay, chartNowValue],
+  )
   const [showTrades, setShowTrades] = useState(false)
   const [showNetInvested, setShowNetInvested] = useState(false)
   const netInvestedAxis = showNetInvested && mode === 'twr'
   const chartRightPx = netInvestedAxis ? 52 : RETURN_CHART_RIGHT_PX
   const data = useMemo(
-    () => buildSignedReturnChartRows(points, mode, displayCurrency, usdToChf),
-    [points, mode, displayCurrency, usdToChf],
+    () => buildSignedReturnChartRows(points, mode, displayCurrency, usdToChf, chartAlign),
+    [points, mode, displayCurrency, usdToChf, chartAlign],
   )
   const tradeMarkers = useMemo(
     () =>

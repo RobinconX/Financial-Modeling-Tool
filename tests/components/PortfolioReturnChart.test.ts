@@ -7,6 +7,7 @@ import {
   chartRowNearestToTime,
   chartTimeForTradeDate,
   formatReturnChartTimeTick,
+  formatValueModeReturnTooltipLine,
   progressionPctChartValue,
   returnChartMoneyDomain,
   resolveReturnChartTooltipRow,
@@ -275,9 +276,52 @@ describe('ReturnProgressionTooltip', () => {
     expect(text).toContain('$1.00K')
     expect(text).toContain('Return')
     expect(text).toContain('$250.50')
+    expect(text).toContain('(25.1%)')
     expect(text).toContain('Portfolio value')
   })
 
+  it('omits Return % when net invested is near zero in value mode tooltip', () => {
+    const el = ReturnProgressionTooltip({
+      active: true,
+      label: '2024-01-02',
+      mode: 'value',
+      displayCurrency: 'USD',
+      showNetInvested: true,
+      payload: [
+        {
+          dataKey: 'value',
+          payload: {
+            date: '2024-01-02',
+            time: chartTimeForTradeDate('2024-01-02'),
+            value: 1000,
+            valuePos: 1000,
+            valueNeg: null,
+            netInvested: 0,
+            portfolioValueMoney: 1000,
+          },
+        },
+      ],
+    })
+    const text = JSON.stringify(el)
+    expect(text).toContain('Return')
+    expect(text).not.toContain('Infinity')
+    expect(text).not.toContain('(0.0%)')
+  })
+})
+
+describe('formatValueModeReturnTooltipLine', () => {
+  it('formats money and percent', () => {
+    expect(formatValueModeReturnTooltipLine(250.5, 1000, 'USD')).toBe(
+      '$250.50  (25.1%)',
+    )
+  })
+
+  it('returns money only when net invested is too small', () => {
+    expect(formatValueModeReturnTooltipLine(100, 0, 'USD')).toBe('$100.00')
+  })
+})
+
+describe('ReturnProgressionTooltip overlay', () => {
   it('hides net invested when overlay is off', () => {
     const basePayload = [
       {

@@ -16,7 +16,7 @@ import type {
   ValuationBasis,
 } from '../types'
 import { scenarioTotals } from './incomeCost'
-import { fixedAmountToUsd, fromDisplay } from './fx'
+import { fixedAmountToUsd, fromDisplay, toDisplay } from './fx'
 import {
   effectiveMarketCap,
   impliedSharePrice,
@@ -1274,6 +1274,21 @@ export function portfolioNowUsd(
     total += holdingLiveValue(h, scenario, [], currentYear) ?? 0
   }
   return total
+}
+
+/** Chart tab Now bar total in display currency (opening cash + live holding marks). */
+export function portfolioChartNowDisplayValue(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  displayCurrency: DisplayCurrency,
+  usdToChf: number | null,
+  currentYear = new Date().getFullYear(),
+): number {
+  return toDisplay(
+    portfolioNowUsd(portfolio, scenarios, currentYear),
+    displayCurrency,
+    usdToChf,
+  )
 }
 
 /**

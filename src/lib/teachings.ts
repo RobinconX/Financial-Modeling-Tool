@@ -1307,7 +1307,7 @@ Below **Activity**, one line chart with a **TWR** or **Value** toggle tracks the
 
 > **CSV (MVP):** paste flowDate,direction,amount,currency under wire transfers. Full IBKR cash-import is later.
 
-- **Value** — absolute **full NAV** mark-to-market each day in display currency when wires exist (same positions + settlement cash as TWR). Without wires, Value stays **positions-only** (approximate mode). Options use **intrinsic value** from **underlying** daily closes when history is needed (no OCC price history). Internal trades do **not** step Value — only marks and external wires/withdrawals do.
+- **Value** — absolute **full NAV** mark-to-market each day in display currency when wires exist (same positions + settlement cash as TWR). Without wires, Value stays **positions-only** (approximate mode). Options use **intrinsic value** from **underlying** daily closes when history is needed (no OCC price history). Internal trades do **not** step Value — only marks and external wires/withdrawals do. On **today** (whole-book scope), the **Portfolio value** line and tooltip use the same total as the Chart tab **Now** bar: **opening cash** plus live **Positions** marks — not derived wire cash or trade-ledger marks on that single day.
 
 ### Net invested overlay
 
@@ -1317,7 +1317,7 @@ With **Wire transfers** logged, **Net invested** = cumulative external wires (de
 
 With **no** wires (approximate TWR), **Net invested** still uses cumulative **trade net capital** (legacy overlay) so the chart stays usable until you log wires.
 
-Tooltip rows use **Portfolio value**, **TWR (cumulative)**, **Net invested**, and **Return** (money returned = portfolio value − net invested). When implied settlement-cash top-ups exist for TWR, a short footnote points to the wire section list.
+Tooltip rows use **Portfolio value**, **TWR (cumulative)**, **Net invested**, and **Return** (money returned = portfolio value − net invested). In **Value** mode, **Return** also shows **(Return ÷ Net invested)** as a percent when net invested is large enough to be meaningful. When implied settlement-cash top-ups exist for TWR, a short footnote points to the wire section list.
 
 > **Marks on the chart:** **Past** days use the latest daily **history close** on or before that date (weekends/holidays carry the prior session). **Today** uses live **quote** or **manual** marks like the snapshot cards. A muted note under the chart lists missing history or carried closes more than seven days old on past dates.
 
