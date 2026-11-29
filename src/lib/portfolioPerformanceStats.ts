@@ -11,6 +11,7 @@ import {
   returnDenominator,
   tradeInstrument,
   tradeMultiplier,
+  unrealizedPnlFromLedger,
   withAutoExpireTrades,
 } from './portfolioTradeLedger'
 
@@ -49,7 +50,19 @@ export type TwrResult = {
   reason?: string
 }
 
-const MAX_CLOSE_STALE_DAYS = 7
+/** Beyond this gap, carried closes still mark the series but are flagged stale. */
+export const MAX_HISTORY_CARRY_STALE_DAYS = 7
+
+const MAX_CLOSE_STALE_DAYS = MAX_HISTORY_CARRY_STALE_DAYS
+
+export function historyCarryGapDays(closeDate: string, asOfDate: string): number | null {
+  return daysBetween(closeDate, asOfDate)
+}
+
+export function isCarriedHistoryStale(closeDate: string, asOfDate: string): boolean {
+  const gap = historyCarryGapDays(closeDate, asOfDate)
+  return gap != null && gap > MAX_HISTORY_CARRY_STALE_DAYS
+}
 
 export function closeOnOrBefore(
   points: PriceHistoryPoint[],
@@ -311,13 +324,38 @@ export { ledgerSnapshotAt } from './portfolioTradeLedger'
 
 export type ReturnProgressionPoint = {
   date: string
+  /** Positions-only NAV (display currency). */
+  positionsNav?: number | null
+  /** Positions + floored settlement cash (external TWR linking only). */
+  fullNavEod?: number | null
+  /** Value chart: ledger positions (daily history; live quote today) + settlement cash. */
+  valueChartNav?: number | null
+  /** Cumulative net wires (external) or trade capital (approximate) for chart overlay. */
+  netInvested?: number | null
   totalPnl: number | null
+  /** Gross-buys return (total P&L ÷ gross buys), decimal. */
   returnPct: number | null
+  /** Cumulative linked TWR from inception, decimal. */
+  twrPct: number | null
+  /** @deprecated Chart no longer plots cumulative MWR. */
+  mwrCumPct: number | null
+}
+
+export type ReturnProgressionTwrMethod = 'external' | 'approximate'
+
+export type TwrImpliedCashTopUp = {
+  date: string
+  amount: number
 }
 
 export type ReturnProgressionResult = {
   points: ReturnProgressionPoint[]
   missingHistorySymbols: string[]
+  /** Symbols whose carried history close was >7 calendar days old on at least one past chart day. */
+  staleHistorySymbols: string[]
+  twrMethod: ReturnProgressionTwrMethod
+  /** TWR-only cash top-ups where derived settlement dipped below zero. */
+  impliedCashTopUps: TwrImpliedCashTopUp[]
 }
 
 function addUtcDays(isoDate: string, days: number): string {
@@ -367,7 +405,8 @@ function symbolPnlOnDate(
     close = historyCloseInDisplay(close, symbol, perfCtx)
   }
   const mult = tradeMultiplier(trades[0]!)
-  const unrealized = snap.shares * close * mult - snap.costBasis
+  const marketValue = snap.shares * close * mult
+  const unrealized = unrealizedPnlFromLedger(snap.shares, snap.costBasis, marketValue)
   return { totalPnl: snap.realizedPnl + unrealized, grossBuys: denom }
 }
 
@@ -383,7 +422,13 @@ export function buildReturnProgression(
 ): ReturnProgressionResult {
   const entries = [...tradesBySymbol.entries()].filter(([, tr]) => tr.length > 0)
   if (entries.length === 0) {
-    return { points: [], missingHistorySymbols: [] }
+    return {
+      points: [],
+      missingHistorySymbols: [],
+      staleHistorySymbols: [],
+      twrMethod: 'approximate',
+      impliedCashTopUps: [],
+    }
   }
 
   let firstTrade: string | null = null
@@ -393,7 +438,13 @@ export function buildReturnProgression(
     if (!firstTrade || f < firstTrade) firstTrade = f
   }
   if (!firstTrade || firstTrade > asOfDate) {
-    return { points: [], missingHistorySymbols: [] }
+    return {
+      points: [],
+      missingHistorySymbols: [],
+      staleHistorySymbols: [],
+      twrMethod: 'approximate',
+      impliedCashTopUps: [],
+    }
   }
 
   const missingHistory = new Set<string>()
@@ -433,13 +484,27 @@ export function buildReturnProgression(
     if (hadActivity) {
       const returnPct =
         totalPnl != null && grossBuys > 0 ? totalPnl / grossBuys : null
-      points.push({ date, totalPnl, returnPct })
+      points.push({
+        date,
+        positionsNav: null,
+        netInvested: null,
+        totalPnl,
+        returnPct,
+        twrPct: null,
+        mwrCumPct: null,
+      })
     }
 
     date = addUtcDays(date, 1)
   }
 
-  return { points, missingHistorySymbols: [...missingHistory].sort() }
+  return {
+    points,
+    missingHistorySymbols: [...missingHistory].sort(),
+    staleHistorySymbols: [],
+    twrMethod: 'approximate',
+    impliedCashTopUps: [],
+  }
 }
 
 /** Split performance symbol rows for whole-portfolio table (open vs fully sold). */

@@ -16,7 +16,7 @@ import type {
   ValuationBasis,
 } from '../types'
 import { scenarioTotals } from './incomeCost'
-import { fixedAmountToUsd, fromDisplay } from './fx'
+import { amountToDisplay, fixedAmountToUsd, fromDisplay, toDisplay } from './fx'
 import {
   effectiveMarketCap,
   impliedSharePrice,
@@ -763,6 +763,43 @@ export function getDeposits(portfolio: SavedPortfolio): PortfolioDeposit[] {
   })
 }
 
+/** Opening deposit row when present (nominal amount + optional currency). */
+export function openingDeposit(portfolio: SavedPortfolio): PortfolioDeposit | null {
+  const opening = getDeposits(portfolio).find((d) => d.isOpening)
+  if (opening && Number.isFinite(opening.amount) && opening.amount >= 0) return opening
+  return null
+}
+
+/** Opening cash in USD book units (live spot for CHF nominal rows). */
+export function openingCashUsd(
+  portfolio: SavedPortfolio,
+  usdToChf: number | null,
+): number {
+  const opening = openingDeposit(portfolio)
+  if (opening) {
+    return fixedAmountToUsd(opening.amount, opening.currency ?? 'USD', usdToChf)
+  }
+  return getOpeningCash(portfolio)
+}
+
+/** Opening cash in the active display currency (matches Cash tab opening row). */
+export function openingCashDisplay(
+  portfolio: SavedPortfolio,
+  displayCurrency: DisplayCurrency,
+  usdToChf: number | null,
+): number {
+  const opening = openingDeposit(portfolio)
+  if (opening) {
+    return amountToDisplay(
+      opening.amount,
+      opening.currency ?? 'USD',
+      displayCurrency,
+      usdToChf,
+    )
+  }
+  return toDisplay(getOpeningCash(portfolio), displayCurrency, usdToChf)
+}
+
 /** Opening cash (Now bar) — from isOpening deposit, or legacy currentCash if present. */
 export function getOpeningCash(portfolio: SavedPortfolio): number {
   const deposits = Array.isArray(portfolio.deposits) ? portfolio.deposits : []
@@ -1274,6 +1311,69 @@ export function portfolioNowUsd(
     total += holdingLiveValue(h, scenario, [], currentYear) ?? 0
   }
   return total
+}
+
+/**
+ * Chart tab portfolio total in USD for a calendar day: opening cash plus
+ * Positions marks (live marks on today, year grid marks on past dates).
+ */
+export function portfolioChartTabValueUsdOnDate(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  isoDate: string,
+  liveDay: string,
+  currentYear = new Date().getFullYear(),
+): number {
+  const cash = getOpeningCash(portfolio)
+  const year = Number(isoDate.slice(0, 4))
+  const byId = new Map(scenarios.map((s) => [s.id, s]))
+  let equity = 0
+  for (const h of portfolio.holdings) {
+    const scenario =
+      h.scenarioId && !h.manualOnly ? (byId.get(h.scenarioId) ?? null) : null
+    const v =
+      isoDate === liveDay
+        ? holdingLiveValue(h, scenario, [], currentYear)
+        : holdingValueAtYear(h, scenario, [], year, currentYear, 0)
+    if (v != null && Number.isFinite(v)) equity += v
+  }
+  return cash + equity
+}
+
+export function portfolioChartTabValueDisplayOnDate(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  isoDate: string,
+  liveDay: string,
+  displayCurrency: DisplayCurrency,
+  usdToChf: number | null,
+  currentYear = new Date().getFullYear(),
+): number {
+  return toDisplay(
+    portfolioChartTabValueUsdOnDate(portfolio, scenarios, isoDate, liveDay, currentYear),
+    displayCurrency,
+    usdToChf,
+  )
+}
+
+/** Chart tab Now bar total in display currency (opening cash + live holding marks). */
+export function portfolioChartNowDisplayValue(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  displayCurrency: DisplayCurrency,
+  usdToChf: number | null,
+  currentYear = new Date().getFullYear(),
+): number {
+  const liveDay = new Date().toISOString().slice(0, 10)
+  return portfolioChartTabValueDisplayOnDate(
+    portfolio,
+    scenarios,
+    liveDay,
+    liveDay,
+    displayCurrency,
+    usdToChf,
+    currentYear,
+  )
 }
 
 /**

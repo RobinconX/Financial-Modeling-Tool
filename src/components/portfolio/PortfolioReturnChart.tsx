@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
+import { useChartDateIndexZoomPan } from '../../hooks/useChartDateIndexZoomPan'
 import {
+  Area,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -17,10 +19,21 @@ import type {
   ReturnChartOptionMarker,
   ReturnChartTradeMarker,
 } from '../../lib/returnChartMarkers'
+import {
+  isOptionLifecycleEvent,
+  tradeMarkerActionColor,
+  tradeMarkerActionLabel,
+  tradeMarkerContractLabel,
+  tradeMarkerQuantityUnit,
+} from '../../lib/tradeMarkerDisplay'
 import type { DisplayCurrency, PortfolioTrade } from '../../types'
 
-export type ReturnChartMode = 'pct' | 'usd'
+export type ReturnChartMode = 'twr' | 'value'
 export type { ReturnChartTradeMarker } from '../../lib/returnChartMarkers'
+
+/** Tooltip footnote tail when implied settlement-cash top-ups exist. */
+export const RETURN_CHART_IMPLIED_TOP_UP_FOOTNOTE =
+  'TWR NAV includes settlement-cash top-ups when trade flows outpace wires; listed under implied top-ups.'
 
 type Props = {
   points: ReturnProgressionPoint[]
@@ -31,6 +44,7 @@ type Props = {
   displayCurrency?: DisplayCurrency
   usdToChf?: number | null
   onModeChange: (mode: ReturnChartMode) => void
+  impliedCashTopUpCount?: number
 }
 
 /** Progression amounts are already in display currency from the perf pipeline. */
@@ -86,6 +100,9 @@ export type ReturnChartRow = {
   value: number | null
   valuePos: number | null
   valueNeg: number | null
+  netInvested?: number | null
+  /** Display-currency portfolio value for Return tooltip (full NAV or positions). */
+  portfolioValueMoney?: number | null
 }
 
 type ChartRow = ReturnChartRow
@@ -96,8 +113,130 @@ function formatTick(date: string): string {
   return `${y}-${m}`
 }
 
+const RETURN_CHART_RIGHT_PX = 8
+
+const MONEY_DOMAIN_PAD = 0.04
+
+/** Shared money Y domain for portfolio value and net invested (visible chart rows). */
+export function returnChartMoneyDomain(
+  rows: readonly ChartRow[],
+  mode: ReturnChartMode,
+  includeNetInvested: boolean,
+): [number, number] | undefined {
+  if (rows.length === 0) return undefined
+  let min = Infinity
+  let max = -Infinity
+  for (const row of rows) {
+    const portfolioMoney =
+      row.portfolioValueMoney != null && Number.isFinite(row.portfolioValueMoney)
+        ? row.portfolioValueMoney
+        : mode === 'value' && row.value != null && Number.isFinite(row.value)
+          ? row.value
+          : null
+    if (portfolioMoney != null) {
+      min = Math.min(min, portfolioMoney)
+      max = Math.max(max, portfolioMoney)
+    }
+    if (includeNetInvested && row.netInvested != null && Number.isFinite(row.netInvested)) {
+      min = Math.min(min, row.netInvested)
+      max = Math.max(max, row.netInvested)
+    }
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return undefined
+  if (min === max) {
+    const pad = Math.max(Math.abs(min) * MONEY_DOMAIN_PAD, 1)
+    if (min >= 0) return [0, max + pad]
+    if (max <= 0) return [min - pad, 0]
+    return [min - pad, max + pad]
+  }
+  const span = max - min
+  const pad = span * MONEY_DOMAIN_PAD
+  return [min - pad, max + pad]
+}
+
+export function formatReturnChartTimeTick(date: string, from: string, to: string): string {
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000
+  if (!Number.isFinite(days) || days > 500) return date.slice(0, 4)
+  if (days > 80) return date.slice(0, 7)
+  return date.slice(5)
+}
+
+function returnChartTimeTickBucket(date: string, from: string, to: string): string {
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000
+  if (!Number.isFinite(days) || days > 500) return date.slice(0, 4)
+  if (days > 80) return date.slice(0, 7)
+  return date
+}
+
+/** One tick per visible granularity bucket (year / month / day); keeps labels unique when zoomed. */
+export function buildReturnChartXAxisTicks(
+  sortedTimes: number[],
+  fromDate: string,
+  toDate: string,
+  maxTicks = 10,
+): number[] {
+  if (sortedTimes.length === 0) return []
+  if (sortedTimes.length === 1) return [sortedTimes[0]!]
+
+  const seen = new Set<string>()
+  const ticks: number[] = []
+  for (const t of sortedTimes) {
+    const date = isoDateFromUtcMs(t)
+    const key = returnChartTimeTickBucket(date, fromDate, toDate)
+    if (seen.has(key)) continue
+    seen.add(key)
+    ticks.push(t)
+  }
+
+  if (ticks.length <= maxTicks) return ticks
+
+  const thinned: number[] = []
+  const step = Math.ceil(ticks.length / maxTicks)
+  for (let i = 0; i < ticks.length; i += step) {
+    thinned.push(ticks[i]!)
+  }
+  const last = ticks[ticks.length - 1]!
+  if (thinned[thinned.length - 1] !== last) thinned.push(last)
+  return thinned
+}
+
+export function returnChartXAxisTickLabels(
+  sortedTimes: number[],
+  fromDate: string,
+  toDate: string,
+): string[] {
+  const ticks = buildReturnChartXAxisTicks(sortedTimes, fromDate, toDate)
+  return ticks.map((t) =>
+    formatReturnChartTimeTick(isoDateFromUtcMs(t), fromDate, toDate),
+  )
+}
+
 function returnProgressionSeriesLabel(mode: ReturnChartMode): string {
-  return mode === 'pct' ? 'Return on buys' : 'Total P&L'
+  if (mode === 'value') return 'Portfolio value'
+  return 'TWR (cumulative)'
+}
+
+export function chartPortfolioValueMoney(p: ReturnProgressionPoint): number | null {
+  if (p.valueChartNav != null && Number.isFinite(p.valueChartNav)) return p.valueChartNav
+  if (p.fullNavEod != null && Number.isFinite(p.fullNavEod)) return p.fullNavEod
+  if (p.positionsNav != null && Number.isFinite(p.positionsNav)) return p.positionsNav
+  return null
+}
+
+const MIN_NET_FOR_RETURN_PCT = 0.01
+
+/** Value mode Return tooltip: money plus (Return ÷ Net invested)% when net is meaningful. */
+export function formatValueModeReturnTooltipLine(
+  returnAmt: number,
+  netInvested: number | null,
+  displayCurrency: DisplayCurrency,
+): string {
+  const money = formatMoney(returnAmt, displayCurrency)
+  if (netInvested == null || !Number.isFinite(netInvested)) return money
+  if (Math.abs(netInvested) < MIN_NET_FOR_RETURN_PCT) return money
+  const pct = (returnAmt / netInvested) * 100
+  if (!Number.isFinite(pct)) return money
+  return `${money}  (${pct.toFixed(1)}%)`
 }
 
 function formatReturnProgressionValue(
@@ -105,13 +244,26 @@ function formatReturnProgressionValue(
   mode: ReturnChartMode,
   displayCurrency: DisplayCurrency,
 ): string {
-  return mode === 'pct' ? `${value.toFixed(2)}%` : formatMoney(value, displayCurrency)
+  return mode === 'value' ? formatMoney(value, displayCurrency) : `${value.toFixed(2)}%`
+}
+
+export function progressionPctChartValue(
+  p: ReturnProgressionPoint,
+  mode: ReturnChartMode,
+): number | null {
+  if (mode === 'value') {
+    return progressionMoneyValue(chartPortfolioValueMoney(p))
+  }
+  if (mode === 'twr') return p.twrPct != null ? p.twrPct * 100 : null
+  return null
 }
 
 type TooltipPayloadItem = {
   dataKey?: string | number
   payload?: ChartRow | ReturnChartTradeMarker
 }
+
+const NET_INVESTED_LINE_COLOR = '#a78bfa'
 
 type ReturnProgressionTooltipProps = {
   active?: boolean
@@ -123,6 +275,8 @@ type ReturnProgressionTooltipProps = {
   /** When hovering a trade dot, line series may be absent — supply row from chart data. */
   rowOverride?: ChartRow
   trades?: ReturnChartTradeMarker[]
+  showNetInvested?: boolean
+  impliedCashTopUpCount?: number
 }
 
 export function resolveReturnChartTooltipState(
@@ -199,35 +353,50 @@ function TradeTooltipRows({
         Trades
       </p>
       {trades.map((m) => {
-        const isOpt = m.instrument === 'option'
-        const sideTone = isOpt
-          ? '#fbbf24'
-          : m.side === 'buy'
-            ? '#34d399'
-            : '#f87171'
+        const instrument = m.instrument === 'option' ? 'option' : 'equity'
+        const actionTone = tradeMarkerActionColor({
+          symbol: m.symbol,
+          side: m.side,
+          instrument,
+          event: m.event,
+          occSymbol: m.occSymbol,
+          label: m.label,
+        })
         const px = formatPrice(
           amountToDisplay(m.price, m.currency ?? 'USD', displayCurrency, usdToChf),
           displayCurrency,
         )
         const feeCur = m.feesCurrency ?? m.currency ?? 'USD'
-        const action =
-          isOpt && m.event && m.event !== 'trade'
-            ? m.event
-            : m.side === 'buy'
-              ? 'Buy'
-              : 'Sell'
+        const action = tradeMarkerActionLabel({
+          symbol: m.symbol,
+          side: m.side,
+          instrument,
+          event: m.event,
+          occSymbol: m.occSymbol,
+          label: m.label,
+        })
+        const title = tradeMarkerContractLabel({
+          symbol: m.symbol,
+          side: m.side,
+          instrument,
+          occSymbol: m.occSymbol,
+          label: m.label,
+        })
+        const unit = tradeMarkerQuantityUnit({
+          symbol: m.symbol,
+          side: m.side,
+          instrument,
+        })
         return (
           <div key={m.id} className="flex flex-col gap-0.5">
             <div className="flex items-center justify-between gap-3">
-              <span className="font-medium text-white/85">
-                {m.label ?? m.symbol}
-              </span>
-              <span style={{ color: sideTone }} className="capitalize">
+              <span className="font-medium text-white/85">{title}</span>
+              <span style={{ color: actionTone }} className="text-right">
                 {action}
               </span>
             </div>
             <div className="tabular-nums text-white/75">
-              {m.shares} ct @ {px}
+              {m.shares} {unit} @ {px}
               {m.fees > 0
                 ? ` · fees ${formatMoney(
                     amountToDisplay(m.fees, feeCur, displayCurrency, usdToChf),
@@ -252,6 +421,8 @@ export function ReturnProgressionTooltip({
   usdToChf = null,
   rowOverride,
   trades = [],
+  showNetInvested = false,
+  impliedCashTopUpCount = 0,
 }: ReturnProgressionTooltipProps) {
   if (!active) return null
   const row =
@@ -266,31 +437,88 @@ export function ReturnProgressionTooltip({
         ? formatTick(isoDateFromUtcMs(label))
         : String(label)
       : trades[0]?.tradeDate ?? '')
+  const netInvested =
+    showNetInvested && row?.netInvested != null && Number.isFinite(row.netInvested)
+      ? row.netInvested
+      : null
+  const portfolioValue =
+    row?.portfolioValueMoney != null && Number.isFinite(row.portfolioValueMoney)
+      ? row.portfolioValueMoney
+      : mode === 'value' && row?.value != null && Number.isFinite(row.value)
+        ? row.value
+        : null
+  const returnAmt =
+    netInvested != null && portfolioValue != null
+      ? portfolioValue - netInvested
+      : null
   const body =
     row?.value == null || !Number.isFinite(row.value) ? (
       <div className="tabular-nums text-white/50">—</div>
     ) : (
-      (() => {
-        const tone =
-          row.value > 0 ? '#34d399' : row.value < 0 ? '#f87171' : 'rgba(255,255,255,0.45)'
-        const formatted = formatReturnProgressionValue(
-          row.value,
-          mode,
-          displayCurrency,
-        )
-        return (
+      <div className="space-y-1">
+        {(() => {
+          const tone =
+            row.value > 0 ? '#34d399' : row.value < 0 ? '#f87171' : 'rgba(255,255,255,0.45)'
+          const formatted = formatReturnProgressionValue(
+            row.value,
+            mode,
+            displayCurrency,
+          )
+          return (
+            <div className="flex items-center justify-between gap-4">
+              <span className="flex items-center gap-1.5 text-white/60">
+                <span
+                  className="inline-block h-1.5 w-1.5 rounded-sm"
+                  style={{ background: tone }}
+                />
+                {seriesLabel}
+              </span>
+              <span className="tabular-nums text-white/85">{formatted}</span>
+            </div>
+          )
+        })()}
+        {showNetInvested && mode === 'twr' && portfolioValue != null ? (
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-white/60">Portfolio value</span>
+            <span className="tabular-nums text-white/85">
+              {formatMoney(portfolioValue, displayCurrency)}
+            </span>
+          </div>
+        ) : null}
+        {netInvested != null ? (
           <div className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-1.5 text-white/60">
               <span
                 className="inline-block h-1.5 w-1.5 rounded-sm"
-                style={{ background: tone }}
+                style={{ background: NET_INVESTED_LINE_COLOR }}
               />
-              {seriesLabel}
+              Net invested
             </span>
-            <span className="tabular-nums text-white/85">{formatted}</span>
+            <span className="tabular-nums text-white/85">
+              {formatMoney(netInvested, displayCurrency)}
+            </span>
           </div>
-        )
-      })()
+        ) : null}
+        {returnAmt != null ? (
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-white/50">Return</span>
+            <span className="tabular-nums text-white/75">
+              {mode === 'value' && netInvested != null
+                ? formatValueModeReturnTooltipLine(
+                    returnAmt,
+                    netInvested,
+                    displayCurrency,
+                  )
+                : formatMoney(returnAmt, displayCurrency)}
+            </span>
+          </div>
+        ) : null}
+        {impliedCashTopUpCount > 0 && showNetInvested ? (
+          <p className="pt-0.5 text-[10px] leading-snug text-white/40">
+            {RETURN_CHART_IMPLIED_TOP_UP_FOOTNOTE}
+          </p>
+        ) : null}
+      </div>
     )
   return (
     <div className="rounded-xl border border-white/10 bg-[#121820] px-3 py-2 text-xs shadow-xl">
@@ -315,6 +543,8 @@ type ReturnChartTooltipProps = {
   chartData: readonly ChartRow[]
   tradeMarkers: ReturnChartTradeMarker[]
   optionMarkers: ReturnChartOptionMarker[]
+  showNetInvested: boolean
+  impliedCashTopUpCount?: number
 }
 
 function ReturnChartTooltip({
@@ -327,6 +557,8 @@ function ReturnChartTooltip({
   chartData,
   tradeMarkers,
   optionMarkers,
+  showNetInvested,
+  impliedCashTopUpCount = 0,
 }: ReturnChartTooltipProps) {
   if (!active) return null
   const row = resolveReturnChartTooltipRow(chartData, label, payload)
@@ -342,6 +574,8 @@ function ReturnChartTooltip({
       usdToChf={usdToChf}
       rowOverride={row}
       trades={trades}
+      showNetInvested={showNetInvested}
+      impliedCashTopUpCount={impliedCashTopUpCount}
     />
   )
 }
@@ -376,8 +610,10 @@ function pushChartRow(
   value: number | null,
   valuePos: number | null,
   valueNeg: number | null,
+  netInvested: number | null = null,
+  portfolioValueMoney: number | null = null,
 ): void {
-  rows.push({ date, time, value, valuePos, valueNeg })
+  rows.push({ date, time, value, valuePos, valueNeg, netInvested, portfolioValueMoney })
 }
 
 /** One value per day; split stroke masks for green/red (null when not on that side). */
@@ -387,15 +623,18 @@ export function buildSignedReturnChartRows(
   _displayCurrency: DisplayCurrency = 'USD',
   _usdToChf: number | null = null,
 ): ChartRow[] {
-  const base: { date: string; value: number | null }[] = points.map((p) => {
-    const value =
-      mode === 'pct'
-        ? p.returnPct != null
-          ? p.returnPct * 100
-          : null
-        : progressionMoneyValue(p.totalPnl)
-    return { date: p.date, value }
-  })
+  const base: {
+    date: string
+    value: number | null
+    netInvested: number | null
+    portfolioValueMoney: number | null
+  }[] = points.map((p) => ({
+    date: p.date,
+    value: progressionPctChartValue(p, mode),
+    netInvested:
+      p.netInvested != null && Number.isFinite(p.netInvested) ? p.netInvested : null,
+    portfolioValueMoney: chartPortfolioValueMoney(p),
+  }))
 
   const rows: ChartRow[] = []
   for (let i = 0; i < base.length; i++) {
@@ -410,11 +649,47 @@ export function buildSignedReturnChartRows(
       const crossDate = isoDateFromUtcMs(crossTime)
       // Two rows at the cross: end one series at 0, start the other at 0 — never both masks on one row.
       if (prev.value > 0) {
-        pushChartRow(rows, crossDate, crossTime, 0, 0, null)
-        pushChartRow(rows, crossDate, crossTime, 0, null, 0)
+        pushChartRow(
+          rows,
+          crossDate,
+          crossTime,
+          0,
+          0,
+          null,
+          cur.netInvested,
+          cur.portfolioValueMoney,
+        )
+        pushChartRow(
+          rows,
+          crossDate,
+          crossTime,
+          0,
+          null,
+          0,
+          cur.netInvested,
+          cur.portfolioValueMoney,
+        )
       } else {
-        pushChartRow(rows, crossDate, crossTime, 0, null, 0)
-        pushChartRow(rows, crossDate, crossTime, 0, 0, null)
+        pushChartRow(
+          rows,
+          crossDate,
+          crossTime,
+          0,
+          null,
+          0,
+          cur.netInvested,
+          cur.portfolioValueMoney,
+        )
+        pushChartRow(
+          rows,
+          crossDate,
+          crossTime,
+          0,
+          0,
+          null,
+          cur.netInvested,
+          cur.portfolioValueMoney,
+        )
       }
     }
 
@@ -427,6 +702,8 @@ export function buildSignedReturnChartRows(
       v,
       v == null ? null : v >= 0 ? v : null,
       v == null ? null : v < 0 ? v : null,
+      cur.netInvested,
+      cur.portfolioValueMoney,
     )
   }
 
@@ -443,9 +720,12 @@ export function PortfolioReturnChart({
   displayCurrency = 'USD',
   usdToChf = null,
   onModeChange,
+  impliedCashTopUpCount = 0,
 }: Props) {
   const [showTrades, setShowTrades] = useState(false)
-  const moneyModeLabel = displayCurrency === 'CHF' ? 'CHF' : '$'
+  const [showNetInvested, setShowNetInvested] = useState(false)
+  const netInvestedAxis = showNetInvested && mode === 'twr'
+  const chartRightPx = netInvestedAxis ? 52 : RETURN_CHART_RIGHT_PX
   const data = useMemo(
     () => buildSignedReturnChartRows(points, mode, displayCurrency, usdToChf),
     [points, mode, displayCurrency, usdToChf],
@@ -462,8 +742,37 @@ export function PortfolioReturnChart({
     [trades, points, mode, displayCurrency, usdToChf],
   )
   const hasAnyMarkers = tradeMarkers.length > 0 || optionMarkers.length > 0
+  const yAxisPx = mode === 'value' ? 52 : 44
+  const {
+    chartRef,
+    panning,
+    zoomed,
+    visible: visibleData,
+    surfaceClass,
+    resetWindow,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+  } = useChartDateIndexZoomPan(data, { yAxisPx, rightPx: chartRightPx })
+
+  const sharedMoneyDomain = useMemo(
+    () =>
+      showNetInvested
+        ? returnChartMoneyDomain(visibleData, mode, true)
+        : undefined,
+    [visibleData, mode, showNetInvested],
+  )
 
   const hasValue = data.some((d) => d.value != null)
+
+  const xAxisTicks = useMemo(() => {
+    if (visibleData.length === 0) return [] as number[]
+    const times = visibleData.map((d) => d.time)
+    const from = visibleData[0]!.date
+    const to = visibleData[visibleData.length - 1]!.date
+    return buildReturnChartXAxisTicks(times, from, to)
+  }, [visibleData])
   if (!hasValue) {
     return (
       <div className="flex h-48 items-center justify-center rounded-xl border border-dashed border-white/10 text-sm text-white/40">
@@ -493,6 +802,18 @@ export function PortfolioReturnChart({
               Trades
             </button>
           ) : null}
+          <button
+            type="button"
+            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+              showNetInvested
+                ? 'border-violet-400/40 bg-violet-500/15 text-violet-200'
+                : 'border-white/10 text-white/45 hover:text-white/75'
+            }`}
+            aria-pressed={showNetInvested}
+            onClick={() => setShowNetInvested((v) => !v)}
+          >
+            Net invested
+          </button>
           <div
             className="inline-flex gap-0.5 rounded-md border border-white/10 p-0.5"
             role="group"
@@ -500,8 +821,11 @@ export function PortfolioReturnChart({
           >
             {(
               [
-                { id: 'pct' as const, label: '%' },
-                { id: 'usd' as const, label: moneyModeLabel },
+                {
+                  id: 'value' as const,
+                  label: displayCurrency === 'CHF' ? 'CHF' : 'Value',
+                },
+                { id: 'twr' as const, label: 'TWR' },
               ] as const
             ).map((opt) => (
               <button
@@ -521,46 +845,92 @@ export function PortfolioReturnChart({
         </div>
       </div>
       {missingNote ? (
-        <p className="text-[11px] text-amber-200/75">{missingNote}</p>
+        <p
+          className="flex items-start gap-1.5 text-[10px] leading-snug text-white/35"
+          title={missingNote}
+        >
+          <span className="shrink-0 text-white/30" aria-hidden>
+            ⓘ
+          </span>
+          <span>{missingNote}</span>
+        </p>
       ) : null}
-      <div className="h-48 w-full">
+      <div
+        ref={chartRef}
+        className={`h-48 w-full ${surfaceClass}`}
+        onDoubleClick={data.length >= 2 ? resetWindow : undefined}
+        onPointerDown={data.length >= 2 ? onPointerDown : undefined}
+        onPointerMove={data.length >= 2 ? onPointerMove : undefined}
+        onPointerUp={data.length >= 2 ? onPointerUp : undefined}
+        onPointerCancel={data.length >= 2 ? onPointerCancel : undefined}
+      >
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+          <ComposedChart
+            data={visibleData}
+            margin={{ top: 4, right: chartRightPx, left: 0, bottom: 0 }}
+          >
             <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
             <XAxis
               dataKey="time"
               type="number"
               scale="time"
               domain={['dataMin', 'dataMax']}
-              tickFormatter={(t: number) => formatTick(isoDateFromUtcMs(t))}
+              ticks={xAxisTicks.length > 0 ? xAxisTicks : undefined}
+              tickFormatter={(t: number) => {
+                const d = isoDateFromUtcMs(t)
+                const min = visibleData[0]?.date ?? d
+                const max = visibleData[visibleData.length - 1]?.date ?? d
+                return formatReturnChartTimeTick(d, min, max)
+              }}
               tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
               minTickGap={48}
             />
             <YAxis
+              yAxisId="main"
               tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
-              width={mode === 'pct' ? 44 : 52}
+              width={mode === 'value' ? 52 : 44}
+              domain={
+                mode === 'value' && showNetInvested && sharedMoneyDomain
+                  ? sharedMoneyDomain
+                  : undefined
+              }
               tickFormatter={(v: number) =>
-                mode === 'pct' ? `${v.toFixed(0)}%` : formatMoney(v, displayCurrency)
+                mode === 'value' ? formatMoney(v, displayCurrency) : `${v.toFixed(0)}%`
               }
             />
-            <Tooltip
-              filterNull={false}
-              cursor={{ stroke: 'rgba(255,255,255,0.12)', strokeWidth: 1 }}
-              content={(props) => (
-                <ReturnChartTooltip
-                  active={props.active}
-                  label={props.label}
-                  payload={props.payload as unknown as TooltipPayloadItem[] | undefined}
-                  mode={mode}
-                  displayCurrency={displayCurrency}
-                  usdToChf={usdToChf}
-                  chartData={data}
-                  tradeMarkers={tradeMarkers}
-                  optionMarkers={optionMarkers}
-                />
-              )}
-            />
+            {netInvestedAxis ? (
+              <YAxis
+                yAxisId="netInvested"
+                orientation="right"
+                width={52}
+                domain={sharedMoneyDomain ?? ['auto', 'auto']}
+                tick={{ fill: 'rgba(167,139,250,0.75)', fontSize: 10 }}
+                tickFormatter={(v: number) => formatMoney(v, displayCurrency)}
+              />
+            ) : null}
+            {panning ? null : (
+              <Tooltip
+                filterNull={false}
+                cursor={{ stroke: 'rgba(255,255,255,0.12)', strokeWidth: 1 }}
+                content={(props) => (
+                  <ReturnChartTooltip
+                    active={props.active}
+                    label={props.label}
+                    payload={props.payload as unknown as TooltipPayloadItem[] | undefined}
+                    mode={mode}
+                    displayCurrency={displayCurrency}
+                    usdToChf={usdToChf}
+                    chartData={data}
+                    tradeMarkers={tradeMarkers}
+                    optionMarkers={optionMarkers}
+                    showNetInvested={showNetInvested}
+                    impliedCashTopUpCount={impliedCashTopUpCount}
+                  />
+                )}
+              />
+            )}
             <Line
+              yAxisId="main"
               type="monotone"
               dataKey="valuePos"
               stroke="#34d399"
@@ -572,6 +942,7 @@ export function PortfolioReturnChart({
               isAnimationActive={false}
             />
             <Line
+              yAxisId="main"
               type="monotone"
               dataKey="valueNeg"
               stroke="#f87171"
@@ -583,6 +954,7 @@ export function PortfolioReturnChart({
               isAnimationActive={false}
             />
             <Line
+              yAxisId="main"
               type="monotone"
               dataKey="value"
               name={returnProgressionSeriesLabel(mode)}
@@ -594,10 +966,40 @@ export function PortfolioReturnChart({
               legendType="none"
               isAnimationActive={false}
             />
+            {showNetInvested ? (
+              <>
+                <Area
+                  yAxisId={mode === 'value' ? 'main' : 'netInvested'}
+                  type="monotone"
+                  dataKey="netInvested"
+                  fill={NET_INVESTED_LINE_COLOR}
+                  fillOpacity={0.18}
+                  stroke="none"
+                  dot={false}
+                  connectNulls
+                  legendType="none"
+                  tooltipType="none"
+                  isAnimationActive={false}
+                />
+                <Line
+                  yAxisId={mode === 'value' ? 'main' : 'netInvested'}
+                  type="monotone"
+                  dataKey="netInvested"
+                  name="Net invested"
+                  stroke={NET_INVESTED_LINE_COLOR}
+                  strokeWidth={1.5}
+                  dot={false}
+                  connectNulls
+                  legendType="none"
+                  isAnimationActive={false}
+                />
+              </>
+            ) : null}
             {showTrades
               ? tradeMarkers.map((m) => (
                   <ReferenceDot
                     key={m.id}
+                    yAxisId="main"
                     x={m.time}
                     y={m.y}
                     r={5}
@@ -609,22 +1011,43 @@ export function PortfolioReturnChart({
                 ))
               : null}
             {showTrades
-              ? optionMarkers.map((m) => (
-                  <ReferenceDot
-                    key={m.id}
-                    x={m.time}
-                    y={m.y}
-                    r={6}
-                    fill="transparent"
-                    stroke="#fbbf24"
-                    strokeWidth={2.5}
-                    ifOverflow="visible"
-                  />
-                ))
+              ? optionMarkers.map((m) => {
+                  const lifecycle = isOptionLifecycleEvent('option', m.event)
+                  return (
+                    <ReferenceDot
+                      key={m.id}
+                      yAxisId="main"
+                      x={m.time}
+                      y={m.y}
+                      r={6}
+                      fill={lifecycle ? '#fbbf24' : 'transparent'}
+                      stroke={lifecycle ? '#f59e0b' : '#fbbf24'}
+                      strokeWidth={2.5}
+                      ifOverflow="visible"
+                    />
+                  )
+                })
               : null}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      {data.length >= 2 ? (
+        <p className="flex flex-wrap items-center justify-center gap-x-2 text-[10px] text-white/30">
+          <span>
+            {visibleData[0]?.date} → {visibleData[visibleData.length - 1]?.date}
+            {zoomed ? ' · drag to pan · scroll to zoom' : ' · scroll to zoom'}
+          </span>
+          {zoomed ? (
+            <button
+              type="button"
+              className="text-emerald-300/80 hover:text-emerald-200"
+              onClick={resetWindow}
+            >
+              Reset
+            </button>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   )
 }

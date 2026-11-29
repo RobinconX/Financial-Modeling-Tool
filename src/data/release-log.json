@@ -1,5 +1,20 @@
 [
   {
+    "releasedAt": "2026-11-29",
+    "prodSha": "pending",
+    "headline": "Performance wires, Value & TWR, Cash tab currency",
+    "notes": [
+      "Return progression adds **TWR** on full NAV (positions + settlement cash) when you log Performance **wires**; without wires, an approximate equity TWR remains. **Value** charts daily portfolio value from ledger marks and per-day settlement cash (wires on their dates + trade buy/sell proceeds; sells do not drop Value).",
+      "Wire deposits and withdrawals in the Trade log (**All | Equities | Options | Wires**), CSV paste, Activity deposit/withdrawal totals, and net-invested overlay on a shared money scale with Value.",
+      "External-flow TWR with ECB **trade-date FX** on marks and flows, batched Frankfurter prefetch, amber FX warnings, and transparent implied cash top-ups when settlement dips.",
+      "Performance **Value** uses trade-ledger daily history (live quotes today), not Chart year-grid totals; chart zoom/pan; metric detail drawers for peak capital and portfolio value.",
+      "**Activity** aligns **Current cash** with the Cash tab opening row (USD/CHF nominal display); trade export/import can round-trip **wires** in JSON.",
+      "Cash tab opening respects **CHF or USD** nominal storage; Chart Now and editors use the active display currency.",
+      "Option lifecycle on the timeline, assign/exercise linked equity rows, whole-book Options P/L panel, trade ledger recovery, and snapshot export of historical FX cache."
+    ],
+    "pending": true
+  },
+  {
     "releasedAt": "2026-11-22",
     "prodSha": "d06ae8330237b0e981be4c5f48507e0725ce7a05",
     "headline": "Performance options rollup, snapshot TWR/MWR & trade links",

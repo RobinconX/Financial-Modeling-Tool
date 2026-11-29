@@ -20,6 +20,7 @@ import {
   getActions,
   getDeposits,
   getOpeningCash,
+  openingCashDisplay,
   lastExplicitDepositYear,
   newDeposit,
   holdingDisplayName,
@@ -525,7 +526,7 @@ export function PortfolioHoldingsEditor({
     perpetualYearlyDeposit: resolvedPortfolio.perpetualYearlyDeposit,
     currentCash: 0,
   }
-  const openingCash = getOpeningCash(bookPortfolio)
+  const openingCashSummary = openingCashDisplay(portfolio, displayCurrency, usdToChf)
   const totalDeposited = bookPortfolio.deposits.reduce(
     (s, d) => s + (d.amount > 0 ? d.amount : 0),
     0,
@@ -847,7 +848,9 @@ export function PortfolioHoldingsEditor({
         <div className="space-y-1 border-t border-white/5 pt-2 text-xs text-white/40">
           <p>
             Current cash:{' '}
-            <span className="font-medium text-white/75">{fmt(openingCash)}</span>
+            <span className="font-medium text-white/75">
+              {formatMoney(openingCashSummary, displayCurrency)}
+            </span>
             {depositThisYear > 0 && (
               <>
                 {' '}

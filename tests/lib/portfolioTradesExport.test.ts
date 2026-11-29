@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildPortfolioTradesExport,
   clearTradesForPortfolio,
+  extractWiresFromExportJson,
+  mergeImportedWires,
 } from '../../src/lib/portfolioTradesExport'
 import { normalizePortfolioTrade } from '../../src/lib/portfolioTrades'
 
@@ -24,6 +26,25 @@ describe('portfolioTradesExport', () => {
     expect(file.trades).toHaveLength(1)
     expect(file.trades[0]!.currency).toBe('CHF')
     expect(file.portfolioId).toBe(BOOK)
+  })
+
+  it('includes wires in export and round-trips via merge', () => {
+    const wire = {
+      id: 'w1',
+      portfolioId: BOOK,
+      flowDate: '2024-01-02',
+      amount: 1000,
+      direction: 'deposit' as const,
+      currency: 'USD' as const,
+    }
+    const external = { version: 1 as const, flows: [wire] }
+    const file = buildPortfolioTradesExport({ version: 1, trades: [] }, BOOK, external)
+    expect(file.wires).toHaveLength(1)
+    const json = JSON.stringify(file)
+    expect(extractWiresFromExportJson(json)).toHaveLength(1)
+    const merged = mergeImportedWires({ version: 1, flows: [] }, file.wires!, BOOK)
+    expect(merged.imported).toBe(1)
+    expect(merged.state.flows[0]!.amount).toBe(1000)
   })
 
   it('clearTradesForPortfolio keeps other books', () => {

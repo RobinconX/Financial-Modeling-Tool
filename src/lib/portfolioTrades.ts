@@ -12,6 +12,7 @@ import type {
 import {
   convertAmountToDisplay,
   quoteToDisplayCurrency,
+  usdToChfForTradeFlow,
   type PerfDisplayContext,
 } from './portfolioTradeFx'
 import type { PriceHistoryPoint } from './priceHistory'
@@ -462,6 +463,11 @@ function intrinsicOptionMark(
   }
 }
 
+export type ResolveSymbolMarkOptions = {
+  /** Return chart / TWR: prefer history close on the live day when a bar exists. */
+  preferHistoryOnLiveDay?: boolean
+}
+
 export function resolveSymbolMark(
   symbol: string,
   portfolio: SavedPortfolio,
@@ -469,8 +475,12 @@ export function resolveSymbolMark(
   historyPoints: PriceHistoryPoint[] = [],
   asOfDate: string = todayIsoDate(),
   historyQuoteCurrency?: string,
+  historiesBySymbol?: Record<string, PriceHistoryPoint[]>,
+  quoteCurrencyBySymbol?: Record<string, DisplayCurrency>,
+  options?: ResolveSymbolMarkOptions,
 ): SymbolMark | null {
   const quoteCur = quoteToDisplayCurrency(historyQuoteCurrency)
+  const isLiveMarkDay = asOfDate >= todayIsoDate()
   if (isOccSymbol(symbol)) {
     const parsed = parseOccSymbol(symbol)
     if (parsed && optionIsExpired(parsed.expiration, new Date(`${asOfDate}T12:00:00Z`))) {
@@ -479,7 +489,11 @@ export function resolveSymbolMark(
     const optHolding = portfolio.holdings.find(
       (h) => h.option?.occSymbol.toUpperCase() === symbol.toUpperCase(),
     )
-    if (optHolding?.manualCurrentPrice != null && optHolding.manualCurrentPrice >= 0) {
+    if (
+      isLiveMarkDay &&
+      optHolding?.manualCurrentPrice != null &&
+      optHolding.manualCurrentPrice >= 0
+    ) {
       return {
         price: optHolding.manualCurrentPrice,
         currency: 'USD',
@@ -487,32 +501,39 @@ export function resolveSymbolMark(
         asOfDate: null,
       }
     }
-    if (optHolding) {
+    if (isLiveMarkDay && optHolding) {
       const px = resolveCurrentPrice(optHolding, null)
       if (px != null && px >= 0) {
         return { price: px, currency: 'USD', source: 'quote', asOfDate: null }
       }
     }
-    const hist = latestHistoryClose(historyPoints, asOfDate)
-    if (hist) {
-      return {
-        price: hist.price,
-        currency: quoteCur,
-        source: 'history',
-        asOfDate: hist.date,
-      }
-    }
     if (parsed) {
-      const uHist = historyPoints.length ? null : null
-      void uHist
+      const uSym = parsed.underlying
+      const uPoints =
+        historiesBySymbol?.[uSym] ??
+        historiesBySymbol?.[uSym.toUpperCase()] ??
+        []
+      const uCur =
+        quoteCurrencyBySymbol?.[uSym] ?? quoteCurrencyBySymbol?.[uSym.toUpperCase()]
       const uMark = resolveSymbolMark(
-        parsed.underlying,
+        uSym,
         portfolio,
         scenarios,
-        [],
+        uPoints,
         asOfDate,
+        uCur === 'CHF' ? 'CHF' : uCur === 'USD' ? 'USD' : undefined,
+        historiesBySymbol,
+        quoteCurrencyBySymbol,
+        options,
       )
-      if (uMark) return intrinsicOptionMark(parsed, uMark)
+      if (uMark) {
+        const intrinsic = intrinsicOptionMark(parsed, uMark)
+        const uHist = latestHistoryClose(uPoints, asOfDate)
+        if (uHist && !isLiveMarkDay) {
+          return { ...intrinsic, source: 'history', asOfDate: uHist.date }
+        }
+        return intrinsic
+      }
     }
     return null
   }
@@ -522,35 +543,48 @@ export function resolveSymbolMark(
   const holding = portfolio.holdings.find(
     (h) => !h.option && h.symbol.toUpperCase() === sym,
   )
-  if (holding) {
-    const scenario =
-      (holding.scenarioId
-        ? scenarios.find((s) => s.id === holding.scenarioId)
-        : null) ?? scenarios.find((s) => s.symbol.toUpperCase() === sym) ?? null
-    if (
-      holding.manualOnly === true &&
-      holding.manualCurrentPrice != null &&
-      holding.manualCurrentPrice > 0
-    ) {
+  if (isLiveMarkDay && options?.preferHistoryOnLiveDay) {
+    const histFirst = latestHistoryClose(historyPoints, asOfDate)
+    if (histFirst) {
       return {
-        price: holding.manualCurrentPrice,
-        currency: scenarioQuoteCur(scenario),
-        source: 'manual',
-        asOfDate: null,
+        price: histFirst.price,
+        currency: quoteCur,
+        source: 'history',
+        asOfDate: histFirst.date,
       }
     }
-    const p = resolveCurrentPrice(holding, scenario)
-    if (p != null && p > 0) {
-      return { price: p, currency: scenarioQuoteCur(scenario), source: 'quote', asOfDate: null }
-    }
   }
-  const scenario = scenarios.find((s) => s.symbol.toUpperCase() === sym)
-  if (scenario?.currentPrice != null && scenario.currentPrice > 0) {
-    return {
-      price: scenario.currentPrice,
-      currency: scenarioQuoteCur(scenario),
-      source: 'quote',
-      asOfDate: null,
+  if (isLiveMarkDay) {
+    if (holding) {
+      const scenario =
+        (holding.scenarioId
+          ? scenarios.find((s) => s.id === holding.scenarioId)
+          : null) ?? scenarios.find((s) => s.symbol.toUpperCase() === sym) ?? null
+      if (
+        holding.manualOnly === true &&
+        holding.manualCurrentPrice != null &&
+        holding.manualCurrentPrice > 0
+      ) {
+        return {
+          price: holding.manualCurrentPrice,
+          currency: scenarioQuoteCur(scenario),
+          source: 'manual',
+          asOfDate: null,
+        }
+      }
+      const p = resolveCurrentPrice(holding, scenario)
+      if (p != null && p > 0) {
+        return { price: p, currency: scenarioQuoteCur(scenario), source: 'quote', asOfDate: null }
+      }
+    }
+    const scenario = scenarios.find((s) => s.symbol.toUpperCase() === sym)
+    if (scenario?.currentPrice != null && scenario.currentPrice > 0) {
+      return {
+        price: scenario.currentPrice,
+        currency: scenarioQuoteCur(scenario),
+        source: 'quote',
+        asOfDate: null,
+      }
     }
   }
   const hist = latestHistoryClose(historyPoints, asOfDate)
@@ -612,9 +646,13 @@ export function computeSymbolPerformance(
     mark != null && typeof mark !== 'number' ? mark.asOfDate : null
   const symbol = trades[0]!.symbol
   const instrument = tradeInstrument(trades[0]!)
+  const markFx =
+    perfCtx && markSource === 'history'
+      ? usdToChfForTradeFlow(markAsOfDate ?? asOfDate, perfCtx)
+      : perfCtx?.usdToChf ?? null
   const markInDisplay =
     mark != null && typeof mark !== 'number' && perfCtx
-      ? symbolMarkInDisplay(mark, perfCtx.displayCurrency, perfCtx.usdToChf).price
+      ? symbolMarkInDisplay(mark, perfCtx.displayCurrency, markFx).price
       : markPrice
 
   const ledger = computeLedgerPerformance(expanded, markInDisplay, perfCtx)
@@ -670,6 +708,8 @@ export type PortfolioPerformanceSummary = {
   symbols: SymbolPerformance[]
 }
 
+export type PortfolioMarkContext = 'snapshot' | 'progression'
+
 export function computePortfolioPerformance(
   trades: PortfolioTrade[],
   portfolio: SavedPortfolio,
@@ -677,9 +717,14 @@ export function computePortfolioPerformance(
   historiesBySymbol: Record<string, PriceHistoryPoint[]> = {},
   asOfDate: string = todayIsoDate(),
   perfCtx?: PerfDisplayContext,
+  markContext: PortfolioMarkContext = 'snapshot',
 ): PortfolioPerformanceSummary {
   const display = perfCtx?.displayCurrency ?? 'USD'
-  const usdToChf = perfCtx?.usdToChf ?? null
+  const spotFx = perfCtx?.usdToChf ?? null
+  const progressionFx =
+    markContext === 'progression' && perfCtx
+      ? usdToChfForTradeFlow(asOfDate, perfCtx)
+      : spotFx
 
   const bySymbol = new Map<string, PortfolioTrade[]>()
   for (const t of trades) {
@@ -690,17 +735,21 @@ export function computePortfolioPerformance(
   const symbols: SymbolPerformance[] = []
   for (const [sym, list] of bySymbol) {
     const histCur = perfCtx?.quoteCurrencyBySymbol[sym]
+    const histPts = isOccSymbol(sym) ? [] : historiesBySymbol[sym] ?? []
     const markRaw = resolveSymbolMark(
       sym,
       portfolio,
       scenarios,
-      historiesBySymbol[sym] ?? [],
+      histPts,
       asOfDate,
       histCur === 'CHF' ? 'CHF' : histCur === 'USD' ? 'USD' : undefined,
+      historiesBySymbol,
+      perfCtx?.quoteCurrencyBySymbol,
+      markContext === 'progression' ? { preferHistoryOnLiveDay: true } : undefined,
     )
     const mark =
       markRaw && perfCtx
-        ? symbolMarkInDisplay(markRaw, display, usdToChf)
+        ? symbolMarkInDisplay(markRaw, display, progressionFx)
         : markRaw
     const perf = computeSymbolPerformance(list, mark, asOfDate, perfCtx)
     if (perf) symbols.push(perf)

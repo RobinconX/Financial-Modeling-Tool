@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type {
   DisplayCurrency,
+  PortfolioExternalCashFlow,
   PortfolioTrade,
   PortfolioTradeEvent,
   PortfolioTradeInstrument,
@@ -8,8 +9,18 @@ import type {
   SavedPortfolio,
   SavedScenario,
 } from '../../types'
+import type { PerformanceLogDrawerKind } from '../../lib/performanceTradeLog'
 import { optionLabel, parseOccSymbol } from '../../lib/optionContract'
-import { parseIbOptionDescription } from '../../lib/portfolioOptionTradeParse'
+import {
+  contractFieldsFromOcc,
+  parseIbOptionDescription,
+} from '../../lib/portfolioOptionTradeParse'
+import {
+  formatLinkedEquityTradeLabel,
+  linkedEquityTradeCandidates,
+  optionTradesLinkingToEquity,
+  stripLinkedTradeIdUnlessLifecycleOption,
+} from '../../lib/portfolioLinkedEquityTrades'
 import { formatInputNumber } from '../common/MoneyInput'
 import type { PriceHistoryPoint } from '../../lib/priceHistory'
 import {
@@ -26,12 +37,18 @@ import {
 type Props = {
   open: boolean
   draft: PortfolioTrade | null
+  flowDraft: PortfolioExternalCashFlow | null
+  logKind: PerformanceLogDrawerKind
+  onLogKindChange: (kind: PerformanceLogDrawerKind) => void
   portfolio: SavedPortfolio
   scenarios: SavedScenario[]
+  bookTrades: PortfolioTrade[]
   historyBySymbol?: Record<string, PriceHistoryPoint[]>
   quoteCurrencyBySymbol?: Record<string, DisplayCurrency>
   onClose: () => void
   onSave: (trade: PortfolioTrade) => boolean
+  onSaveFlow: (flow: PortfolioExternalCashFlow) => boolean
+  editingExistingWire?: boolean
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
@@ -45,12 +62,18 @@ function FieldLabel({ children }: { children: ReactNode }) {
 export function PortfolioTradeDrawer({
   open,
   draft,
+  flowDraft,
+  logKind,
+  onLogKindChange,
   portfolio,
   scenarios,
+  bookTrades,
   historyBySymbol = {},
   quoteCurrencyBySymbol = {},
   onClose,
   onSave,
+  onSaveFlow,
+  editingExistingWire = false,
 }: Props) {
   const [symbol, setSymbol] = useState('')
   const [side, setSide] = useState<PortfolioTradeSide>('buy')
@@ -64,10 +87,29 @@ export function PortfolioTradeDrawer({
   const [event, setEvent] = useState<PortfolioTradeEvent>('trade')
   const [note, setNote] = useState('')
   const [holdingId, setHoldingId] = useState<string | undefined>()
+  const [linkedTradeId, setLinkedTradeId] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [wireDirection, setWireDirection] =
+    useState<PortfolioExternalCashFlow['direction']>('deposit')
+  const [wireAmount, setWireAmount] = useState('')
+  const [wireCurrency, setWireCurrency] = useState<DisplayCurrency>('USD')
+  const [wireDate, setWireDate] = useState(todayIsoDate())
+  const [wireNote, setWireNote] = useState('')
 
   useEffect(() => {
-    if (!open || !draft) return
+    if (!open || logKind !== 'wire' || !flowDraft) return
+    setWireDate(flowDraft.flowDate)
+    setWireDirection(flowDraft.direction)
+    setWireAmount(
+      flowDraft.amount > 0 ? formatInputNumber(flowDraft.amount, 2) : '',
+    )
+    setWireCurrency(flowDraft.currency)
+    setWireNote(flowDraft.note ?? '')
+    setError(null)
+  }, [open, logKind, flowDraft])
+
+  useEffect(() => {
+    if (!open || !draft || logKind === 'wire') return
     const byId = draft.holdingId
       ? equityHoldingForTradePrefill(portfolio, scenarios, {
           holdingId: draft.holdingId,
@@ -90,8 +132,76 @@ export function PortfolioTradeDrawer({
     setEvent(draft.event ?? 'trade')
     setNote(draft.note ?? '')
     setHoldingId(draft.holdingId ?? byId?.id)
+    setLinkedTradeId(draft.linkedTradeId ?? '')
     setError(null)
-  }, [open, draft, portfolio, scenarios, quoteCurrencyBySymbol])
+  }, [open, draft, portfolio, scenarios, quoteCurrencyBySymbol, logKind])
+
+  useEffect(() => {
+    if (logKind === 'equity') setInstrument('equity')
+    if (logKind === 'option') setInstrument('option')
+  }, [logKind])
+
+  const optionContractFields = useMemo(() => {
+    if (logKind === 'wire' || instrument !== 'option' || !symbol.trim()) return null
+    const parsed =
+      parseOccSymbol(symbol.trim().toUpperCase()) ?? parseIbOptionDescription(symbol)
+    if (!parsed) return null
+    return contractFieldsFromOcc(parsed.occSymbol)
+  }, [instrument, symbol])
+
+  const sharesNForLink = useMemo(() => {
+    const n = Number(shares)
+    return Number.isFinite(n) && n > 0 ? n : 0
+  }, [shares])
+
+  const linkedEquityCandidates = useMemo(() => {
+    if (instrument !== 'option' || (event !== 'assign' && event !== 'exercise')) {
+      return []
+    }
+    if (!draft) return []
+    return linkedEquityTradeCandidates(
+      {
+        id: draft.id,
+        portfolioId: portfolio.id,
+        symbol,
+        tradeDate,
+        shares: sharesNForLink,
+        multiplier: optionContractFields?.multiplier,
+        event,
+        underlying: optionContractFields?.underlying,
+        right: optionContractFields?.right,
+        linkedTradeId: linkedTradeId || null,
+      },
+      bookTrades,
+    )
+  }, [
+    instrument,
+    event,
+    draft,
+    portfolio.id,
+    symbol,
+    tradeDate,
+    sharesNForLink,
+    optionContractFields,
+    linkedTradeId,
+    bookTrades,
+  ])
+
+  const linkingOptionRows = useMemo(() => {
+    if (instrument !== 'equity' || !draft?.id) return []
+    return optionTradesLinkingToEquity(draft.id, bookTrades)
+  }, [instrument, draft?.id, bookTrades])
+
+  useEffect(() => {
+    if (!open) return
+    if (instrument !== 'option' || (event !== 'assign' && event !== 'exercise')) {
+      if (linkedTradeId) setLinkedTradeId('')
+      return
+    }
+    if (!linkedTradeId) return
+    if (linkedEquityCandidates.some((t) => t.id === linkedTradeId)) return
+    setLinkedTradeId('')
+  }, [open, instrument, event, linkedTradeId, linkedEquityCandidates])
 
   const matchedHolding = useMemo(
     () =>
@@ -147,10 +257,33 @@ export function PortfolioTradeDrawer({
     quoteCurrencyBySymbol,
   ])
 
-  if (!open || !draft) return null
+  if (!open) return null
+  if (logKind === 'wire' && !flowDraft) return null
+  if (logKind !== 'wire' && !draft) return null
+
+  const handleWireSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!flowDraft) return
+    const amt = Math.abs(Number(wireAmount))
+    const flowDate = wireDate.slice(0, 10)
+    if (!flowDate || !Number.isFinite(amt) || amt <= 0) {
+      setError('Check date, amount, and direction.')
+      return
+    }
+    const ok = onSaveFlow({
+      ...flowDraft,
+      flowDate,
+      amount: amt,
+      direction: wireDirection,
+      currency: wireCurrency,
+      note: wireNote.trim() || undefined,
+    })
+    if (ok) onClose()
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (!draft) return
     const sharesN = Number(shares)
     const priceN = Number(price)
     const feesN = fees.trim() === '' ? 0 : Number(fees)
@@ -175,8 +308,11 @@ export function PortfolioTradeDrawer({
       strike: ib?.strike,
       expiry: ib?.expiration,
       multiplier: ib?.multiplier,
+      linkedTradeId: linkedTradeId.trim() || undefined,
     }
-    const normalized = normalizePortfolioTrade(candidate)
+    const normalized = normalizePortfolioTrade(
+      stripLinkedTradeIdUnlessLifecycleOption(candidate),
+    )
     if (!normalized) {
       setError(
         instrument === 'option'
@@ -190,6 +326,15 @@ export function PortfolioTradeDrawer({
     if (ok) onClose()
   }
 
+  const drawerTitle =
+    logKind === 'wire'
+      ? editingExistingWire
+        ? 'Edit wire'
+        : 'Log wire'
+      : draft?.id && (draft?.price ?? 0) > 0
+        ? 'Edit trade'
+        : 'Log trade'
+
   return (
     <div
       className="fixed inset-0 z-[55] flex justify-end bg-black/60"
@@ -199,13 +344,11 @@ export function PortfolioTradeDrawer({
       <aside
         className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#121820] shadow-2xl"
         role="dialog"
-        aria-label={draft.shares ? 'Edit trade' : 'Log trade'}
+        aria-label={drawerTitle}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-          <h3 className="text-sm font-semibold text-white">
-            {draft.id && draft.price > 0 ? 'Edit trade' : 'Log trade'}
-          </h3>
+          <h3 className="text-sm font-semibold text-white">{drawerTitle}</h3>
           <button
             type="button"
             className="rounded px-2 py-1 text-sm text-white/50 hover:bg-white/10 hover:text-white"
@@ -215,26 +358,94 @@ export function PortfolioTradeDrawer({
           </button>
         </div>
 
-        <form className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4" onSubmit={handleSubmit}>
+        <form
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4"
+          onSubmit={logKind === 'wire' ? handleWireSubmit : handleSubmit}
+        >
           <div>
-            <FieldLabel>Instrument</FieldLabel>
-            <div className="inline-flex gap-1" role="group" aria-label="Equity or option">
-              {(['equity', 'option'] as const).map((k) => (
+            <FieldLabel>Type</FieldLabel>
+            <div className="inline-flex gap-1" role="group" aria-label="Equity, option, or wire">
+              {(['equity', 'option', 'wire'] as const).map((k) => (
                 <button
                   key={k}
                   type="button"
                   className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize ${
-                    instrument === k
+                    logKind === k
                       ? 'bg-emerald-500/25 text-emerald-200'
                       : 'bg-white/5 text-white/55 hover:text-white'
                   }`}
-                  onClick={() => setInstrument(k)}
+                  onClick={() => onLogKindChange(k)}
                 >
                   {k}
                 </button>
               ))}
             </div>
           </div>
+          {logKind === 'wire' ? (
+            <>
+              <div>
+                <FieldLabel>Date</FieldLabel>
+                <input
+                  type="date"
+                  className="input"
+                  value={wireDate}
+                  onChange={(e) => setWireDate(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <FieldLabel>Direction</FieldLabel>
+                <select
+                  className="input !py-1.5 !text-xs"
+                  value={wireDirection}
+                  onChange={(e) =>
+                    setWireDirection(
+                      e.target.value === 'withdrawal' ? 'withdrawal' : 'deposit',
+                    )
+                  }
+                >
+                  <option value="deposit">Deposit</option>
+                  <option value="withdrawal">Withdrawal</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <FieldLabel>Amount</FieldLabel>
+                  <input
+                    className="input tabular-nums"
+                    inputMode="decimal"
+                    value={wireAmount}
+                    onChange={(e) => setWireAmount(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <FieldLabel>Currency</FieldLabel>
+                  <select
+                    className="input"
+                    value={wireCurrency}
+                    onChange={(e) =>
+                      setWireCurrency(e.target.value === 'CHF' ? 'CHF' : 'USD')
+                    }
+                  >
+                    <option value="USD">USD</option>
+                    <option value="CHF">CHF</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <FieldLabel>Note (optional)</FieldLabel>
+                <textarea
+                  className="input min-h-[4rem] resize-y"
+                  value={wireNote}
+                  onChange={(e) => setWireNote(e.target.value)}
+                  maxLength={500}
+                />
+              </div>
+            </>
+          ) : null}
+          {logKind !== 'wire' ? (
+            <>
           {instrument === 'option' ? (
             <div>
               <FieldLabel>Event</FieldLabel>
@@ -242,12 +453,51 @@ export function PortfolioTradeDrawer({
                 className="input !py-1.5 !text-xs"
                 value={event}
                 onChange={(e) => setEvent(e.target.value as PortfolioTradeEvent)}
+                data-testid="trade-drawer-event"
               >
                 <option value="trade">Trade</option>
                 <option value="expire">Expire</option>
                 <option value="assign">Assign</option>
                 <option value="exercise">Exercise</option>
               </select>
+            </div>
+          ) : null}
+          {instrument === 'option' && (event === 'assign' || event === 'exercise') ? (
+            <div>
+              <FieldLabel>Linked trade</FieldLabel>
+              <select
+                className="input !py-1.5 !text-xs"
+                value={linkedTradeId}
+                onChange={(e) => setLinkedTradeId(e.target.value)}
+                data-testid="trade-drawer-linked-trade"
+                disabled={sharesNForLink <= 0 || !optionContractFields}
+              >
+                <option value="">None</option>
+                {linkedEquityCandidates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {formatLinkedEquityTradeLabel(t)}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-white/45">
+                {optionContractFields
+                  ? 'Equity on this book: same underlying, date within 7 days, shares ≈ contracts × multiplier.'
+                  : 'Enter a valid option symbol to list follow-on stock trades.'}
+              </p>
+            </div>
+          ) : null}
+          {instrument === 'equity' && linkingOptionRows.length > 0 ? (
+            <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-white/45">
+                Linked option events
+              </p>
+              <ul className="mt-1 space-y-0.5 text-xs text-white/70">
+                {linkingOptionRows.map((t) => (
+                  <li key={t.id}>
+                    {t.event} · {t.symbol} · {t.tradeDate}
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
           <div>
@@ -408,6 +658,9 @@ export function PortfolioTradeDrawer({
             />
           </div>
 
+          </>
+          ) : null}
+
           {error ? (
             <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
               {error}
@@ -419,7 +672,7 @@ export function PortfolioTradeDrawer({
               Cancel
             </button>
             <button type="submit" className="btn-primary flex-1">
-              Save trade
+              {logKind === 'wire' ? 'Save wire' : 'Save trade'}
             </button>
           </div>
         </form>

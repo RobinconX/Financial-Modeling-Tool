@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
   DisplayCurrency,
+  PortfolioContributionsState,
+  PortfolioExternalCashFlow,
+  PortfolioExternalCashState,
   PortfolioTrade,
   PortfolioTradesState,
   SavedPortfolio,
@@ -28,11 +31,16 @@ import {
   computeOptionsPerformanceAggregate,
   optionTradesForReturnMarkers,
   tradedEquitySymbolsFromTrades,
+  tradesForReturnProgression,
   tradesMatchingPerformanceScope,
 } from '../../lib/portfolioOptionsPerformance'
+import { equityHistorySymbolsFromTrades } from '../../lib/equityHistorySymbols'
+import {
+  buildFullReturnProgression,
+  twrResultFromProgression,
+} from '../../lib/portfolioReturnProgression'
 import { buildReturnChartOptionMarkers } from '../../lib/returnChartOptionMarkers'
 import {
-  buildReturnProgression,
   computeHoldingCostStats,
   computePortfolioActivityRollup,
   computeTimeWeightedReturn,
@@ -45,10 +53,12 @@ import {
 } from '../../lib/portfolioPerformanceStats'
 import {
   computeCapitalContributionStats,
-  computeEquityBookTimeWeightedReturn,
   computeMoneyWeightedReturn,
+  computePeakPortfolioValue,
+  computePortfolioTerminalNav,
   mwrReasonLabel,
   twrReasonLabel,
+  type MwrResult,
 } from '../../lib/portfolioReturnMetrics'
 import {
   PortfolioReturnChart,
@@ -66,7 +76,42 @@ import {
 import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 import { PortfolioTradeDrawer } from './PortfolioTradeDrawer'
 import { PortfolioTradeImportModal } from './PortfolioTradeImportModal'
+import { externalFlowsForPortfolio, parseExternalCashCsv } from '../../lib/portfolioExternalCash'
+import {
+  buildFilteredPerformanceLogRows,
+  type PerformanceLogDrawerKind,
+  summarizeExternalWireTotals,
+} from '../../lib/performanceTradeLog'
+import {
+  cashTabBalanceDisplayAsOf,
+  cashTabCurrentCashDisplay,
+} from '../../lib/portfolioCashTab'
+import type { TradeLogKindFilter } from '../../lib/performancePanelUi'
 import { ConfirmDialog } from '../common/ConfirmDialog'
+import {
+  buildPerformanceMetricBreakdown,
+  type PerformanceMetricId,
+} from '../../lib/portfolioPerformanceBreakdown'
+import { PerformanceMetricDrawer } from './PerformanceMetricDrawer'
+import {
+  PerformanceFxMetricBadge,
+  PerformanceFxWarningsBanner,
+} from './PerformanceFxWarningsBanner'
+import {
+  hasPerformanceFxWarnings,
+  metricUsesTradeDateFx,
+} from '../../lib/performanceFxWarnings'
+import {
+  collectTradeDates,
+  portfolioNeedsTradeDateFx,
+  parseTradeFxPrefetchKey,
+  prefetchUsdChfRatesForTradeDates,
+  tradeFxPrefetchKey,
+} from '../../lib/historicalFx'
+import {
+  loadPerformanceOptionsUi,
+  savePerformanceOptionsUi,
+} from '../../lib/performancePanelUi'
 
 type Props = {
   portfolio: SavedPortfolio
@@ -81,6 +126,12 @@ type Props = {
   onClearLogTradeSeed?: () => void
   onFocusHolding?: (holdingId: string) => void
   onReplaceTrades: (next: PortfolioTradesState) => boolean
+  externalCashState: PortfolioExternalCashState
+  onSaveExternalFlow: (flow: PortfolioExternalCashFlow) => boolean
+  onDeleteExternalFlow: (id: string) => boolean
+  onReplaceExternalCash: (next: PortfolioExternalCashState) => boolean
+  contributions?: PortfolioContributionsState | null
+  currentYear?: number
 }
 
 function pct(v: number | null): string {
@@ -101,16 +152,164 @@ function twrLabel(r: TwrResult | undefined): string {
   return pct(r.twr)
 }
 
-function CompactStats({ rows }: { rows: { label: string; value: string }[] }) {
+function StatsCardButton({
+  className,
+  onClick,
+  children,
+}: {
+  className?: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button type="button" className={`${className ?? ''} cursor-pointer transition hover:border-white/20`} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
+
+const SNAPSHOT_RETURN_LABEL_ID = 'snapshot-return-today-label'
+
+export type SnapshotReturnStatsCardProps = {
+  totalPnl: number
+  snapshotReturnPct: number | null
+  currentNet: number
+  grossBuys: number
+  snapshotTwr: TwrResult
+  snapshotMwr: MwrResult
+  snapshotMarkNote: string | null
+  perfFxWarningActive: boolean
+  fmt: (n: number) => string
+  onOpenMetric: (id: PerformanceMetricId) => void
+}
+
+export function SnapshotReturnStatsCard({
+  totalPnl,
+  snapshotReturnPct,
+  currentNet,
+  grossBuys,
+  snapshotTwr,
+  snapshotMwr,
+  snapshotMarkNote,
+  perfFxWarningActive,
+  fmt,
+  onOpenMetric,
+}: SnapshotReturnStatsCardProps) {
+  return (
+    <div
+      role="group"
+      aria-labelledby={SNAPSHOT_RETURN_LABEL_ID}
+      className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3 text-left"
+    >
+      <p
+        id={SNAPSHOT_RETURN_LABEL_ID}
+        className="text-[10px] font-semibold uppercase tracking-wide text-white/45"
+      >
+        Snapshot return (today)
+      </p>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <button
+          type="button"
+          className={`text-2xl font-semibold tabular-nums underline decoration-transparent hover:decoration-white/25 ${pnlClass(totalPnl)}`}
+          onClick={() => onOpenMetric('totalPnl')}
+        >
+          {fmt(totalPnl)}
+        </button>
+        <button
+          type="button"
+          className="text-lg font-semibold tabular-nums text-white/90 underline decoration-white/20 hover:decoration-white/50"
+          onClick={() => onOpenMetric('snapshotReturn')}
+        >
+          {pct(snapshotReturnPct)}
+          {perfFxWarningActive && metricUsesTradeDateFx('snapshotReturn') ? (
+            <PerformanceFxMetricBadge />
+          ) : null}
+        </button>
+        <button
+          type="button"
+          className="text-xs text-white/40 underline decoration-white/10 hover:text-white/60"
+          onClick={() => onOpenMetric('netCapital')}
+        >
+          on {fmt(currentNet)} net capital
+          {perfFxWarningActive && metricUsesTradeDateFx('netCapital') ? (
+            <PerformanceFxMetricBadge />
+          ) : null}
+        </button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-white/70">
+        <button
+          type="button"
+          className="hover:text-white"
+          onClick={() => onOpenMetric('twr')}
+        >
+          <span className="text-white/45">TWR </span>
+          {twrReasonLabel(snapshotTwr)}
+          {perfFxWarningActive && metricUsesTradeDateFx('twr') ? (
+            <PerformanceFxMetricBadge />
+          ) : null}
+        </button>
+        <button
+          type="button"
+          className="hover:text-white"
+          onClick={() => onOpenMetric('mwr')}
+        >
+          <span className="text-white/45">MWR (annualized) </span>
+          {mwrReasonLabel(snapshotMwr)}
+          {perfFxWarningActive && metricUsesTradeDateFx('mwr') ? (
+            <PerformanceFxMetricBadge />
+          ) : null}
+        </button>
+        <button
+          type="button"
+          className="text-white/40 hover:text-white/70"
+          onClick={() => onOpenMetric('grossBuys')}
+        >
+          gross buys {fmt(grossBuys)}
+        </button>
+      </div>
+      {snapshotMarkNote ? (
+        <p className="mt-1.5 text-[11px] text-white/50">{snapshotMarkNote}</p>
+      ) : null}
+    </div>
+  )
+}
+
+function CompactStats({
+  rows,
+}: {
+  rows: {
+    label: string
+    value: string
+    onClick?: () => void
+    fxApprox?: boolean
+  }[]
+}) {
   if (rows.length === 0) return null
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3 lg:grid-cols-4">
       {rows.map((r) => (
         <div key={r.label}>
-          <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/40">
-            {r.label}
-          </dt>
-          <dd className="mt-0.5 tabular-nums text-white/85">{r.value}</dd>
+          {r.onClick ? (
+            <button
+              type="button"
+              className="w-full text-left transition hover:opacity-90"
+              onClick={r.onClick}
+            >
+              <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/40">
+                {r.label}
+                {r.fxApprox ? <PerformanceFxMetricBadge /> : null}
+              </dt>
+              <dd className="mt-0.5 tabular-nums text-white/85">{r.value}</dd>
+            </button>
+          ) : (
+            <>
+              <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/40">
+                {r.label}
+                {r.fxApprox ? <PerformanceFxMetricBadge /> : null}
+              </dt>
+              <dd className="mt-0.5 tabular-nums text-white/85">{r.value}</dd>
+            </>
+          )}
         </div>
       ))}
     </dl>
@@ -130,6 +329,12 @@ export function PortfolioPerformancePanel({
   onClearLogTradeSeed,
   onFocusHolding,
   onReplaceTrades,
+  externalCashState,
+  onSaveExternalFlow,
+  onDeleteExternalFlow,
+  onReplaceExternalCash,
+  contributions = null,
+  currentYear = new Date().getFullYear(),
 }: Props) {
   const fmt = useCallback(
     (amount: number) => formatMoney(amount, displayCurrency),
@@ -162,6 +367,7 @@ export function PortfolioPerformancePanel({
   const [scopeSymbol, setScopeSymbol] = useState<string | null>(null)
   const [histories, setHistories] = useState<Record<string, CachedPriceHistory>>({})
   const [histLoading, setHistLoading] = useState<Set<string>>(new Set())
+  const [metricDetailId, setMetricDetailId] = useState<PerformanceMetricId | null>(null)
 
   useEffect(() => {
     setScopeSymbol(null)
@@ -197,13 +403,69 @@ export function PortfolioPerformancePanel({
     return out
   }, [histories])
 
+  const progressionTrades = useMemo(
+    () => tradesForReturnProgression(portfolioTrades, scopeSymbol),
+    [portfolioTrades, scopeSymbol],
+  )
+
+  const capitalTrades = progressionTrades
+
+  const capitalTradeFxFingerprint = useMemo(
+    () =>
+      capitalTrades
+        .map(
+          (t) =>
+            `${t.id}\t${t.tradeDate}\t${t.currency ?? ''}\t${t.feesCurrency ?? ''}\t${t.fees ?? 0}`,
+        )
+        .sort()
+        .join('\n'),
+    [capitalTrades],
+  )
+
+  const tradeFxPrefetchKeyValue = useMemo(() => {
+    if (!portfolioNeedsTradeDateFx(capitalTrades, displayCurrency)) return ''
+    return tradeFxPrefetchKey(collectTradeDates(capitalTrades), displayCurrency)
+  }, [displayCurrency, capitalTradeFxFingerprint, capitalTrades])
+
+  const [usdToChfByTradeDate, setUsdToChfByTradeDate] = useState<
+    Record<string, number>
+  >({})
+  const [tradeFxWarnings, setTradeFxWarnings] = useState<string[]>([])
+
+  const usdToChfForTradeFxRef = useRef(usdToChf)
+  usdToChfForTradeFxRef.current = usdToChf
+
+  useEffect(() => {
+    if (!tradeFxPrefetchKeyValue) {
+      setUsdToChfByTradeDate({})
+      setTradeFxWarnings([])
+      return
+    }
+    let cancelled = false
+    const dates = parseTradeFxPrefetchKey(tradeFxPrefetchKeyValue)?.dates ?? []
+    void prefetchUsdChfRatesForTradeDates(
+      dates,
+      usdToChfForTradeFxRef.current ?? null,
+    ).then((res) => {
+      if (cancelled) return
+      setUsdToChfByTradeDate(res.ratesByDate)
+      setTradeFxWarnings(res.warnings)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [tradeFxPrefetchKeyValue])
+
   const perfCtx = useMemo(
     (): PerfDisplayContext => ({
       displayCurrency,
       usdToChf: usdToChf ?? null,
       quoteCurrencyBySymbol,
+      usdToChfByTradeDate:
+        Object.keys(usdToChfByTradeDate).length > 0 ? usdToChfByTradeDate : undefined,
+      fxWarnings: tradeFxWarnings.length > 0 ? tradeFxWarnings : undefined,
     }),
-    [displayCurrency, usdToChf, quoteCurrencyBySymbol],
+    [displayCurrency, usdToChf, quoteCurrencyBySymbol, usdToChfByTradeDate, tradeFxWarnings],
   )
 
   const asOfDate = todayIsoDate()
@@ -221,23 +483,50 @@ export function PortfolioPerformancePanel({
     [scopedTrades, portfolio, scenarios, historyPoints, perfCtx, asOfDate],
   )
 
-  const capitalTrades = useMemo(
-    () => (scopeSymbol ? scopedTrades : portfolioTrades),
-    [scopeSymbol, scopedTrades, portfolioTrades],
-  )
-
   const capitalStats = useMemo(
     () => computeCapitalContributionStats(capitalTrades, asOfDate, perfCtx),
     [capitalTrades, asOfDate, perfCtx],
   )
 
-  const terminalNav = useMemo(() => {
-    let nav = 0
-    for (const s of summary.symbols) {
-      if (s.marketValue != null) nav += s.marketValue
-    }
-    return nav
-  }, [summary.symbols])
+  const cashTabToday = useMemo(
+    () =>
+      cashTabBalanceDisplayAsOf(
+        portfolio,
+        scenarios,
+        asOfDate,
+        displayCurrency,
+        usdToChf ?? null,
+        currentYear,
+      ),
+    [portfolio, scenarios, asOfDate, displayCurrency, usdToChf, currentYear],
+  )
+
+  const terminalNav = useMemo(
+    () => computePortfolioTerminalNav(summary, cashTabToday.amount),
+    [summary, cashTabToday.amount],
+  )
+
+  const peakPortfolio = useMemo(
+    () =>
+      computePeakPortfolioValue(
+        capitalTrades,
+        portfolio,
+        scenarios,
+        historyPoints,
+        asOfDate,
+        perfCtx,
+        currentYear,
+      ),
+    [
+      capitalTrades,
+      portfolio,
+      scenarios,
+      historyPoints,
+      asOfDate,
+      perfCtx,
+      currentYear,
+    ],
+  )
 
   const snapshotReturnPct = useMemo(() => {
     if (capitalStats.peakNet > 0 && Number.isFinite(summary.totalPnl)) {
@@ -273,32 +562,43 @@ export function PortfolioPerformancePanel({
     return out
   }, [equityTradesBySymbol])
 
-  const snapshotTwr = useMemo(() => {
-    if (scopeSymbol) {
-      const trades = equityTradesBySymbol.get(scopeSymbol) ?? []
-      const hist = histories[scopeSymbol]
-      return computeTimeWeightedReturn(
-        trades,
-        hist?.points ?? [],
-        asOfDate,
-        perfCtx,
-        scopeSymbol,
-      )
-    }
-    return computeEquityBookTimeWeightedReturn(
-      equityTradesBySymbol,
+  const bookExternalFlows = useMemo(
+    () => externalFlowsForPortfolio(externalCashState, portfolio.id),
+    [externalCashState, portfolio.id],
+  )
+
+  const wireTotals = useMemo(
+    () => summarizeExternalWireTotals(bookExternalFlows, perfCtx),
+    [bookExternalFlows, perfCtx],
+  )
+
+  const cashTabCurrentCash = useMemo(() => {
+    if (scopeSymbol) return null
+    return cashTabCurrentCashDisplay(portfolio, displayCurrency, usdToChf ?? null)
+  }, [scopeSymbol, portfolio, displayCurrency, usdToChf])
+
+  const returnProgressionInput = useMemo(
+    () => ({
+      trades: progressionTrades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: historyPoints,
+      asOfDate,
+      perfCtx,
+      currentYear,
+      externalFlows: bookExternalFlows,
+    }),
+    [
+      progressionTrades,
+      portfolio,
+      scenarios,
       historyPoints,
       asOfDate,
       perfCtx,
-    )
-  }, [
-    scopeSymbol,
-    equityTradesBySymbol,
-    histories,
-    historyPoints,
-    asOfDate,
-    perfCtx,
-  ])
+      currentYear,
+      bookExternalFlows,
+    ],
+  )
 
   const snapshotMwr = useMemo(
     () => computeMoneyWeightedReturn(capitalTrades, terminalNav, asOfDate, perfCtx),
@@ -323,6 +623,68 @@ export function PortfolioPerformancePanel({
     [portfolioTrades, portfolio, scenarios, historyPoints, perfCtx],
   )
 
+  const returnProgression = useMemo(
+    () => buildFullReturnProgression(returnProgressionInput),
+    [returnProgressionInput],
+  )
+
+  const snapshotTwr = useMemo(
+    () => twrResultFromProgression(returnProgression),
+    [returnProgression],
+  )
+
+  const breakdownContext = useMemo(
+    () => ({
+      trades: capitalTrades,
+      portfolio,
+      scenarios,
+      histories: historyPoints,
+      asOfDate,
+      perfCtx,
+      currentYear,
+      contributions,
+      summary,
+      capitalStats,
+      peakPortfolio,
+      optionsAggregate: optionsAggregate ?? null,
+      scopeSymbol,
+      snapshotReturnPct,
+      snapshotTwr,
+      snapshotMwr,
+      equityTradesBySymbol,
+    }),
+    [
+      capitalTrades,
+      portfolio,
+      scenarios,
+      historyPoints,
+      asOfDate,
+      perfCtx,
+      currentYear,
+      contributions,
+      summary,
+      capitalStats,
+      peakPortfolio,
+      optionsAggregate,
+      scopeSymbol,
+      snapshotReturnPct,
+      snapshotTwr,
+      snapshotMwr,
+      equityTradesBySymbol,
+    ],
+  )
+
+  const metricBreakdown = useMemo(() => {
+    if (!metricDetailId) return null
+    return buildPerformanceMetricBreakdown(metricDetailId, breakdownContext)
+  }, [metricDetailId, breakdownContext])
+
+  const perfFxWarningActive = hasPerformanceFxWarnings(tradeFxWarnings)
+
+  const openMetric = useCallback((id: PerformanceMetricId) => {
+    setMetricDetailId(id)
+  }, [])
+
   const totalOpenMarketValue = useMemo(() => {
     let sum = 0
     let any = false
@@ -335,14 +697,10 @@ export function PortfolioPerformancePanel({
     return any ? sum : null
   }, [summary.symbols])
 
-  const symbolsForHistory = useMemo(() => {
-    const syms = new Set<string>(tradedEquitySymbolsFromTrades(portfolioTrades))
-    if (scopeSymbol) syms.add(scopeSymbol)
-    for (const t of portfolioTrades) {
-      if (tradeInstrument(t) === 'option') syms.add(t.symbol)
-    }
-    return [...syms]
-  }, [portfolioTrades, scopeSymbol])
+  const symbolsForHistory = useMemo(
+    () => equityHistorySymbolsFromTrades(progressionTrades, scopeSymbol),
+    [progressionTrades, scopeSymbol],
+  )
 
   useEffect(() => {
     if (symbolsForHistory.length === 0) return
@@ -451,8 +809,65 @@ export function PortfolioPerformancePanel({
   const [pendingDelete, setPendingDelete] = useState<PortfolioTrade | null>(null)
   const [pendingClear, setPendingClear] = useState(false)
   const [tradeLogOpen, setTradeLogOpen] = useState(false)
+  const [tradeLogKindFilter, setTradeLogKindFilter] = useState<TradeLogKindFilter>(
+    () => loadPerformanceOptionsUi(portfolio.id).tradeLogKindFilter,
+  )
+  const [logDrawerKind, setLogDrawerKind] = useState<PerformanceLogDrawerKind>('equity')
+  const [flowDraft, setFlowDraft] = useState<PortfolioExternalCashFlow | null>(null)
+  const [pendingDeleteWire, setPendingDeleteWire] = useState<PortfolioExternalCashFlow | null>(
+    null,
+  )
+  const [wireCsvError, setWireCsvError] = useState<string | null>(null)
   const [closedSymbolsOpen, setClosedSymbolsOpen] = useState(false)
-  const [returnChartMode, setReturnChartMode] = useState<ReturnChartMode>('pct')
+  const [optionsPnlOpen, setOptionsPnlOpen] = useState(
+    () => loadPerformanceOptionsUi(portfolio.id).optionsPnlOpen,
+  )
+  const [optionsByUnderlyingOpen, setOptionsByUnderlyingOpen] = useState(
+    () => loadPerformanceOptionsUi(portfolio.id).optionsByUnderlyingOpen,
+  )
+  const [returnChartMode, setReturnChartMode] = useState<ReturnChartMode>(
+    () => loadPerformanceOptionsUi(portfolio.id).returnChartMode,
+  )
+
+  const performanceLogRows = useMemo(
+    () =>
+      buildFilteredPerformanceLogRows(
+        tradeLogKindFilter,
+        scopedTrades,
+        portfolioTrades,
+        bookExternalFlows,
+        scopeSymbol,
+        perfCtx,
+      ),
+    [
+      tradeLogKindFilter,
+      scopedTrades,
+      portfolioTrades,
+      bookExternalFlows,
+      scopeSymbol,
+      perfCtx,
+    ],
+  )
+
+  const performanceLogHasWireNote = useMemo(
+    () => bookExternalFlows.some((f) => f.note?.trim()),
+    [bookExternalFlows],
+  )
+
+  useEffect(() => {
+    savePerformanceOptionsUi(portfolio.id, {
+      optionsPnlOpen,
+      optionsByUnderlyingOpen,
+      tradeLogKindFilter,
+      returnChartMode,
+    })
+  }, [
+    portfolio.id,
+    optionsPnlOpen,
+    optionsByUnderlyingOpen,
+    tradeLogKindFilter,
+    returnChartMode,
+  ])
 
   const holdingsById = useMemo(() => {
     const m = new Map<string, (typeof portfolio.holdings)[number]>()
@@ -524,11 +939,6 @@ export function PortfolioPerformancePanel({
     [summary.symbols],
   )
 
-  const returnProgression = useMemo(
-    () => buildReturnProgression(equityTradesBySymbol, historyPoints, undefined, perfCtx),
-    [equityTradesBySymbol, historyPoints, perfCtx],
-  )
-
   const returnChartOptionMarkers = useMemo(
     () =>
       buildReturnChartOptionMarkers(
@@ -547,10 +957,28 @@ export function PortfolioPerformancePanel({
     ],
   )
 
-  const returnMissingNote = useMemo(() => {
-    if (returnProgression.missingHistorySymbols.length === 0) return null
-    return `Return curve has gaps — price history missing for: ${returnProgression.missingHistorySymbols.join(', ')}.`
-  }, [returnProgression.missingHistorySymbols])
+  const returnHistoryNote = useMemo(() => {
+    const missing = returnProgression.missingHistorySymbols
+    const stale = returnProgression.staleHistorySymbols ?? []
+    const parts: string[] = []
+    if (returnProgression.twrMethod === 'approximate') {
+      parts.push(
+        'TWR approximates external flows from trade cash until you log wires in the Trade log.',
+      )
+    }
+    if (missing.length > 0) {
+      parts.push(`Missing price history: ${missing.join(', ')}`)
+    }
+    if (stale.length > 0) {
+      parts.push(`Carried closes >7d old on past dates: ${stale.join(', ')}`)
+    }
+    if (parts.length === 0) return null
+    return parts.join(' · ')
+  }, [
+    returnProgression.missingHistorySymbols,
+    returnProgression.staleHistorySymbols,
+    returnProgression.twrMethod,
+  ])
 
   const handleSaveTrade = (trade: PortfolioTrade) => {
     const ok = onSaveTrade(trade)
@@ -558,7 +986,39 @@ export function PortfolioPerformancePanel({
     return ok
   }
 
+  const handleSaveFlow = (flow: PortfolioExternalCashFlow) => {
+    const ok = onSaveExternalFlow(flow)
+    if (ok) {
+      setTradeLogOpen(true)
+      setTradeLogKindFilter((f) => (f === 'equities' || f === 'options' ? f : 'wires'))
+    }
+    return ok
+  }
+
+  const newWireDraft = useCallback(
+    (): PortfolioExternalCashFlow => ({
+      id: crypto.randomUUID(),
+      portfolioId: portfolio.id,
+      flowDate: todayIsoDate(),
+      amount: 0,
+      direction: 'deposit',
+      currency: displayCurrency,
+    }),
+    [portfolio.id, displayCurrency],
+  )
+
+  const handleLogKindChange = (kind: PerformanceLogDrawerKind) => {
+    setLogDrawerKind(kind)
+    if (kind === 'wire') {
+      if (!flowDraft) setFlowDraft(newWireDraft())
+    } else if (!draft) {
+      setDraft(newPortfolioTrade(portfolio.id, { symbol: scopeSymbol ?? '' }))
+    }
+  }
+
   const openNew = (symbol?: string, holdingId?: string) => {
+    setLogDrawerKind('equity')
+    setFlowDraft(null)
     setDraft(
       newPortfolioTrade(portfolio.id, {
         symbol: symbol ?? '',
@@ -566,6 +1026,27 @@ export function PortfolioPerformancePanel({
       }),
     )
     setDrawerOpen(true)
+  }
+
+  const openEditWire = (flow: PortfolioExternalCashFlow) => {
+    setLogDrawerKind('wire')
+    setFlowDraft({ ...flow })
+    setDrawerOpen(true)
+  }
+
+  const onWireCsvPaste = (text: string) => {
+    const { rows, errors } = parseExternalCashCsv(text, portfolio.id)
+    if (errors.length > 0) {
+      setWireCsvError(errors.join('; '))
+      return
+    }
+    if (rows.length === 0) return
+    const next = { version: 1 as const, flows: [...externalCashState.flows, ...rows] }
+    const ok = onReplaceExternalCash(next)
+    if (ok) {
+      setWireCsvError(null)
+      setTradeLogOpen(true)
+    }
   }
 
   useEffect(() => {
@@ -581,12 +1062,19 @@ export function PortfolioPerformancePanel({
   }, [logTradeSeed, onClearLogTradeSeed, portfolio.id])
 
   const openEdit = (trade: PortfolioTrade) => {
+    setLogDrawerKind(trade.instrument === 'option' ? 'option' : 'equity')
+    setFlowDraft(null)
     setDraft({ ...trade })
     setDrawerOpen(true)
   }
 
   const activityRows = useMemo(() => {
-    const rows: { label: string; value: string }[] = [
+    const rows: {
+      label: string
+      value: string
+      onClick?: () => void
+      fxApprox?: boolean
+    }[] = [
       { label: 'Trades', value: String(activityStats.tradeCount) },
       { label: 'Buys', value: String(activityStats.buyCount) },
       { label: 'Sells', value: String(activityStats.sellCount) },
@@ -615,11 +1103,49 @@ export function PortfolioPerformancePanel({
       })
     }
     rows.push({
-      label: 'Peak net capital',
+      label: `Peak net invested capital (${displayCurrency})`,
       value: fmt(capitalStats.peakNet),
+      onClick: () => openMetric('peakNetInvested'),
+      fxApprox: perfFxWarningActive && metricUsesTradeDateFx('peakNetInvested'),
     })
+    rows.push({
+      label: 'Peak portfolio value',
+      value: fmt(peakPortfolio.peakValue),
+      fxApprox: perfFxWarningActive && metricUsesTradeDateFx('peakPortfolioValue'),
+    })
+    if (!scopeSymbol && cashTabCurrentCash != null) {
+      rows.push({
+        label: `Current cash (Cash tab, ${displayCurrency})`,
+        value: fmt(cashTabCurrentCash),
+      })
+    }
+    if (bookExternalFlows.length > 0) {
+      rows.push({
+        label: 'Total deposits',
+        value: fmt(wireTotals.totalDeposits),
+        fxApprox: perfFxWarningActive,
+      })
+      rows.push({
+        label: 'Total withdrawals',
+        value: fmt(wireTotals.totalWithdrawals),
+        fxApprox: perfFxWarningActive,
+      })
+    }
     return rows
-  }, [activityStats, scopeSymbol, capitalStats.peakNet, fmt])
+  }, [
+    activityStats,
+    scopeSymbol,
+    capitalStats.peakNet,
+    peakPortfolio.peakValue,
+    fmt,
+    displayCurrency,
+    openMetric,
+    perfFxWarningActive,
+    bookExternalFlows.length,
+    wireTotals.totalDeposits,
+    wireTotals.totalWithdrawals,
+    cashTabCurrentCash,
+  ])
 
   const holdingRows = useMemo(() => {
     if (!holdingStats) return []
@@ -707,9 +1233,10 @@ export function PortfolioPerformancePanel({
                   tradesState,
                   portfolio.id,
                   portfolio.name.replace(/\s+/g, '-'),
+                  externalCashState,
                 )
               }
-              disabled={portfolioTrades.length === 0}
+              disabled={portfolioTrades.length === 0 && bookExternalFlows.length === 0}
             >
               Export
             </button>
@@ -750,12 +1277,29 @@ export function PortfolioPerformancePanel({
         </p>
       ) : null}
 
-      {scopedTrades.length > 0 ? (
+      {perfFxWarningActive ? (
+        <PerformanceFxWarningsBanner warnings={tradeFxWarnings} />
+      ) : null}
+
+      {scopedTrades.length > 0 || bookExternalFlows.length > 0 ? (
         <section className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
           <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
             Activity
           </h4>
           <CompactStats rows={activityRows} />
+        </section>
+      ) : null}
+
+      {returnProgression.impliedCashTopUps.length > 0 ? (
+        <section className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-xs text-white/55">
+          <p className="font-semibold text-sky-300/80">Implied TWR cash top-ups</p>
+          <ul className="mt-1 max-h-28 space-y-0.5 overflow-y-auto text-white/50">
+            {returnProgression.impliedCashTopUps.map((row) => (
+              <li key={row.date}>
+                {row.date}: +{fmt(row.amount)} (synthetic — not a wire; not in deposit totals)
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 
@@ -766,10 +1310,11 @@ export function PortfolioPerformancePanel({
             trades={equityTradesForChart}
             optionMarkers={returnChartOptionMarkers}
             mode={returnChartMode}
-            missingNote={returnMissingNote}
+            missingNote={returnHistoryNote}
             displayCurrency={displayCurrency}
             usdToChf={usdToChf}
             onModeChange={setReturnChartMode}
+            impliedCashTopUpCount={returnProgression.impliedCashTopUps?.length ?? 0}
           />
         </section>
       ) : null}
@@ -779,14 +1324,47 @@ export function PortfolioPerformancePanel({
           className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.04] px-3 py-2.5"
           data-guide-anchor="portfolio.performance.optionsPnl"
         >
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-amber-200/85">
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 text-left text-[10px] font-semibold uppercase tracking-wide text-amber-200/85 hover:text-amber-100"
+            aria-expanded={optionsPnlOpen}
+            onClick={() => setOptionsPnlOpen((o) => !o)}
+          >
+            <span
+              className={`text-[10px] text-amber-200/50 transition-transform ${optionsPnlOpen ? 'rotate-90' : ''}`}
+              aria-hidden
+            >
+              ▸
+            </span>
             Options P/L (whole book)
-          </h4>
+          </button>
+          {optionsPnlOpen ? (
+          <>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <StatsCardButton
+              className="rounded-lg border border-amber-500/20 bg-black/20 px-2.5 py-2 text-left"
+              onClick={() => openMetric('optionsRealized')}
+            >
+              <p className="text-[10px] uppercase text-white/45">Realized</p>
+              <p className="tabular-nums text-white">{fmt(optionsAggregate.realizedPnl)}</p>
+            </StatsCardButton>
+            <StatsCardButton
+              className="rounded-lg border border-amber-500/20 bg-black/20 px-2.5 py-2 text-left"
+              onClick={() => openMetric('optionsUnrealized')}
+            >
+              <p className="text-[10px] uppercase text-white/45">Unrealized</p>
+              <p className="tabular-nums text-white">{fmt(optionsAggregate.unrealizedPnl)}</p>
+            </StatsCardButton>
+            <StatsCardButton
+              className="rounded-lg border border-amber-500/20 bg-black/20 px-2.5 py-2 text-left"
+              onClick={() => openMetric('optionsTotal')}
+            >
+              <p className="text-[10px] uppercase text-white/45">Total</p>
+              <p className="tabular-nums text-white">{fmt(optionsAggregate.totalPnl)}</p>
+            </StatsCardButton>
+          </div>
           <CompactStats
             rows={[
-              { label: 'Realized', value: fmt(optionsAggregate.realizedPnl) },
-              { label: 'Unrealized', value: fmt(optionsAggregate.unrealizedPnl) },
-              { label: 'Total', value: fmt(optionsAggregate.totalPnl) },
               { label: 'Premium received', value: fmt(optionsAggregate.premiumReceived) },
               { label: 'Premium paid', value: fmt(optionsAggregate.premiumPaid) },
               { label: 'Open contracts', value: String(optionsAggregate.openContracts) },
@@ -798,51 +1376,79 @@ export function PortfolioPerformancePanel({
             ]}
           />
           {optionsAggregate.byUnderlying.length > 0 ? (
-            <div className="table-shell overflow-x-auto">
-              <table className="min-w-full text-xs">
-                <thead className="uppercase tracking-wider text-white/40">
-                  <tr>
-                    <th className="px-2 py-1.5 text-left font-medium">Underlying</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Total</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Realized</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Received</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Paid</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Open</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Wins</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {optionsAggregate.byUnderlying.map((row) => (
-                    <tr key={row.underlying} className="border-t border-white/5">
-                      <td className="px-2 py-1.5 font-medium text-white">{row.underlying}</td>
-                      <td
-                        className={`px-2 py-1.5 text-right tabular-nums ${pnlClass(row.totalPnl)}`}
-                      >
-                        {fmt(row.totalPnl)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-white/80">
-                        {fmt(row.realizedPnl)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
-                        {fmt(row.premiumReceived)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
-                        {fmt(row.premiumPaid)}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
-                        {row.openContracts}
-                      </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
-                        {row.closedSeries > 0
-                          ? `${row.winCount}/${row.closedSeries}`
-                          : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-1">
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 text-left text-[10px] font-semibold uppercase tracking-wide text-amber-200/70 hover:text-amber-100/90"
+                aria-expanded={optionsByUnderlyingOpen}
+                onClick={() => setOptionsByUnderlyingOpen((o) => !o)}
+              >
+                <span
+                  className={`text-[10px] text-amber-200/45 transition-transform ${optionsByUnderlyingOpen ? 'rotate-90' : ''}`}
+                  aria-hidden
+                >
+                  ▸
+                </span>
+                By underlying ({optionsAggregate.byUnderlying.length})
+              </button>
+              {optionsByUnderlyingOpen ? (
+                <div className="table-shell overflow-x-auto">
+                  <table className="min-w-full text-xs">
+                    <thead className="uppercase tracking-wider text-white/40">
+                      <tr>
+                        <th className="px-2 py-1.5 text-left font-medium">Underlying</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Total</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Realized</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Received</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Paid</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Open</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Wins</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {optionsAggregate.byUnderlying.map((row) => (
+                        <tr key={row.underlying} className="border-t border-white/5">
+                          <td className="px-2 py-1.5 font-medium text-white">{row.underlying}</td>
+                          <td
+                            className={`px-2 py-1.5 text-right tabular-nums ${pnlClass(row.totalPnl)}`}
+                          >
+                            {fmt(row.totalPnl)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-white/80">
+                            {fmt(row.realizedPnl)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
+                            {fmt(row.premiumReceived)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
+                            {fmt(row.premiumPaid)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
+                            {row.openContracts}
+                          </td>
+                          <td className="px-2 py-1.5 text-right tabular-nums text-white/70">
+                            {row.closedSeries > 0
+                              ? `${row.winCount}/${row.closedSeries}`
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-[11px] text-white/35">
+                  Collapsed — per-underlying rows hidden; book totals above unchanged.
+                </p>
+              )}
             </div>
           ) : null}
+          </>
+          ) : (
+            <p className="text-[11px] text-white/35">
+              Collapsed — book-wide option totals hidden until you expand.
+            </p>
+          )}
         </section>
       ) : null}
 
@@ -856,67 +1462,55 @@ export function PortfolioPerformancePanel({
       ) : null}
 
       {scopedTrades.length > 0 ? (
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-white/45">
-            Snapshot return (today)
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span
-              className={`text-2xl font-semibold tabular-nums ${pnlClass(summary.totalPnl)}`}
-            >
-              {fmt(summary.totalPnl)}
-            </span>
-            <span className="text-lg font-semibold tabular-nums text-white/90">
-              {pct(snapshotReturnPct)}
-            </span>
-            <span className="text-xs text-white/40">
-              on {fmt(capitalStats.currentNet)} net capital
-            </span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums text-white/70">
-            <span>
-              <span className="text-white/45">TWR </span>
-              {twrReasonLabel(snapshotTwr)}
-            </span>
-            <span>
-              <span className="text-white/45">MWR </span>
-              {mwrReasonLabel(snapshotMwr)}
-            </span>
-            <span className="text-white/40">
-              gross buys {fmt(capitalStats.grossBuys)}
-            </span>
-          </div>
-          {snapshotMarkNote ? (
-            <p className="mt-1.5 text-[11px] text-white/50">{snapshotMarkNote}</p>
-          ) : null}
-        </div>
+        <SnapshotReturnStatsCard
+          totalPnl={summary.totalPnl}
+          snapshotReturnPct={snapshotReturnPct}
+          currentNet={capitalStats.currentNet}
+          grossBuys={capitalStats.grossBuys}
+          snapshotTwr={snapshotTwr}
+          snapshotMwr={snapshotMwr}
+          snapshotMarkNote={snapshotMarkNote}
+          perfFxWarningActive={perfFxWarningActive}
+          fmt={fmt}
+          onOpenMetric={openMetric}
+        />
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {(
           [
-            { label: 'Realized P&L', value: summary.realizedPnl },
-            { label: 'Unrealized P&L', value: summary.unrealizedPnl },
-            { label: 'Total P&L', value: summary.totalPnl },
+            { id: 'realized' as const, label: 'Realized P&L', value: summary.realizedPnl },
             {
+              id: 'unrealized' as const,
+              label: 'Unrealized P&L',
+              value: summary.unrealizedPnl,
+            },
+            { id: 'totalPnl' as const, label: 'Total P&L', value: summary.totalPnl },
+            {
+              id: 'netCapital' as const,
               label: 'Net capital (current)',
               value: capitalStats.currentNet,
               isMoney: true,
               sub: `Gross buys ${fmt(capitalStats.grossBuys)}`,
             },
           ] as Array<{
+            id: PerformanceMetricId
             label: string
             value: number
             isMoney?: boolean
             sub?: string
           }>
         ).map((card) => (
-          <div
+          <StatsCardButton
             key={card.label}
-            className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5"
+            className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-left"
+            onClick={() => openMetric(card.id)}
           >
             <p className="text-[10px] font-semibold uppercase tracking-wide text-white/40">
               {card.label}
+              {perfFxWarningActive && metricUsesTradeDateFx(card.id) ? (
+                <PerformanceFxMetricBadge />
+              ) : null}
             </p>
             <p
               className={`mt-1 text-lg font-semibold tabular-nums ${
@@ -928,7 +1522,7 @@ export function PortfolioPerformancePanel({
             {card.sub ? (
               <p className="mt-0.5 text-[10px] text-white/40">{card.sub}</p>
             ) : null}
-          </div>
+          </StatsCardButton>
         ))}
       </div>
 
@@ -1000,18 +1594,70 @@ export function PortfolioPerformancePanel({
             ▸
           </span>
           Trade log
-          {scopedTrades.length > 0 ? (
+          {performanceLogRows.length > 0 ? (
             <span className="font-normal normal-case tracking-normal text-white/40">
-              ({scopedTrades.length})
+              ({performanceLogRows.length})
             </span>
           ) : null}
         </button>
-        {scopedTrades.length === 0 ? (
+        {performanceLogRows.length === 0 ? (
           <p className="text-sm text-white/40">
             No trades yet. Use **+ Trade** or paste trades into your save file under{' '}
             <code className="text-emerald-300/80">portfolioTrades</code>.
           </p>
         ) : tradeLogOpen ? (
+          <div className="space-y-2">
+            <div
+              className="inline-flex flex-wrap gap-0.5 rounded-md border border-white/10 p-0.5"
+              role="group"
+              aria-label="Trade log filter"
+            >
+              {(['all', 'equities', 'options', 'wires'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={`rounded px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+                    tradeLogKindFilter === kind
+                      ? 'bg-sky-500/20 text-sky-200'
+                      : 'text-white/45 hover:text-white/75'
+                  }`}
+                  aria-pressed={tradeLogKindFilter === kind}
+                  onClick={() => setTradeLogKindFilter(kind)}
+                >
+                  {kind}
+                </button>
+              ))}
+            </div>
+            {tradeLogKindFilter === 'wires' ? (
+              <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
+                <label className="text-[11px] text-white/45">
+                  Paste CSV (columns: flowDate, direction, amount, currency, note)
+                </label>
+                <textarea
+                  className="input mt-1 min-h-[3rem] w-full font-mono !text-xs"
+                  rows={2}
+                  placeholder="flowDate,direction,amount,currency&#10;2024-01-02,deposit,10000,USD"
+                  data-testid="wire-csv-paste"
+                />
+                <button
+                  type="button"
+                  className="btn-ghost mt-1 !px-2 !py-0.5 !text-xs"
+                  onClick={(e) => {
+                    const ta = (e.currentTarget as HTMLButtonElement)
+                      .previousElementSibling as HTMLTextAreaElement | null
+                    if (ta?.value.trim()) {
+                      onWireCsvPaste(ta.value)
+                      ta.value = ''
+                    }
+                  }}
+                >
+                  Import CSV
+                </button>
+                {wireCsvError ? (
+                  <p className="mt-1 text-[11px] text-amber-300/90">{wireCsvError}</p>
+                ) : null}
+              </div>
+            ) : null}
           <div className="table-shell overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead className="text-xs uppercase tracking-wider text-white/45">
@@ -1025,6 +1671,9 @@ export function PortfolioPerformancePanel({
                   <th className="px-3 py-2 text-left font-medium">Ccy</th>
                   <th className="px-3 py-2 text-right font-medium">Price</th>
                   <th className="px-3 py-2 text-right font-medium">Fees</th>
+                  {performanceLogHasWireNote ? (
+                    <th className="px-3 py-2 text-left font-medium">Note</th>
+                  ) : null}
                   {tradeLogHasPositionLink ? (
                     <th className="px-3 py-2 text-left font-medium">Position</th>
                   ) : null}
@@ -1032,83 +1681,140 @@ export function PortfolioPerformancePanel({
                 </tr>
               </thead>
               <tbody>
-                {[...scopedTrades]
-                  .sort((a, b) => b.tradeDate.localeCompare(a.tradeDate))
-                  .map((t) => (
-                    <tr key={t.id} className="border-t border-white/5">
-                      <td className="px-3 py-2 tabular-nums text-white/80">{t.tradeDate}</td>
+                {performanceLogRows.map((row) =>
+                  row.kind === 'wire' ? (
+                    <tr key={`wire-${row.flow.id}`} className="border-t border-white/5">
+                      <td className="px-3 py-2 tabular-nums text-white/80">{row.sortDate}</td>
                       {!scopeSymbol ? (
-                        <td className="px-3 py-2 font-medium text-white">
-                          {t.instrument === 'option'
-                            ? (() => {
-                                const c = parseOccSymbol(t.symbol)
-                                return c ? optionLabel(c) : t.symbol
-                              })()
-                            : t.symbol}
-                        </td>
+                        <td className="px-3 py-2 text-xs text-violet-200/75">Wire</td>
                       ) : null}
-                      <td className="px-3 py-2 capitalize">
+                      <td className="px-3 py-2">
                         <span
                           className={
-                            t.event && t.event !== 'trade'
-                              ? 'text-amber-300/85'
-                              : t.side === 'buy'
-                                ? 'text-emerald-300/85'
-                                : 'text-red-300/85'
+                            row.flow.direction === 'deposit'
+                              ? 'text-violet-300/90'
+                              : 'text-violet-200/65'
                           }
                         >
-                          {t.event && t.event !== 'trade' ? t.event : t.side}
+                          {row.flow.direction === 'deposit' ? 'Deposit' : 'Withdrawal'}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-white/80">
-                        {formatInputShares(t.shares)}
+                      <td className="px-3 py-2 text-right text-white/35">—</td>
+                      <td className="px-3 py-2 text-xs text-white/55">{displayCurrency}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-white/85">
+                        {formatMoney(row.displayAmount, displayCurrency)}
                       </td>
-                      <td className="px-3 py-2 text-xs text-white/55">
-                        {t.currency ?? 'USD'}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-white/80">
-                        {fmtStoredPrice(t.price, t.currency)}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-white/50">
-                        {(t.fees ?? 0) > 0
-                          ? fmtStoredMoney(t.fees!, t.feesCurrency ?? t.currency)
-                          : '—'}
-                      </td>
-                      {tradeLogHasPositionLink ? (
-                        <td className="px-3 py-2 text-xs text-white/55">
-                          {t.holdingId && onFocusHolding ? (
-                            <button
-                              type="button"
-                              className="text-sky-300/85 hover:text-sky-200"
-                              onClick={() => onFocusHolding(t.holdingId!)}
-                            >
-                              {holdingsById.get(t.holdingId)?.symbol ?? t.symbol}
-                            </button>
-                          ) : (
-                            '—'
-                          )}
+                      <td className="px-3 py-2 text-right text-white/35">—</td>
+                      {performanceLogHasWireNote ? (
+                        <td className="max-w-[12rem] truncate px-3 py-2 text-xs text-white/55">
+                          {row.flow.note ?? '—'}
                         </td>
+                      ) : null}
+                      {tradeLogHasPositionLink ? (
+                        <td className="px-3 py-2 text-white/35">—</td>
                       ) : null}
                       <td className="px-3 py-2 text-right">
                         <button
                           type="button"
                           className="mr-2 text-[11px] text-sky-300/80 hover:text-sky-200"
-                          onClick={() => openEdit(t)}
+                          onClick={() => openEditWire(row.flow)}
                         >
                           Edit
                         </button>
                         <button
                           type="button"
                           className="text-[11px] text-red-300/70 hover:text-red-200"
-                          onClick={() => setPendingDelete(t)}
+                          onClick={() => setPendingDeleteWire(row.flow)}
                         >
                           Delete
                         </button>
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    (() => {
+                      const t = row.trade
+                      return (
+                        <tr key={t.id} className="border-t border-white/5">
+                          <td className="px-3 py-2 tabular-nums text-white/80">{t.tradeDate}</td>
+                          {!scopeSymbol ? (
+                            <td className="px-3 py-2 font-medium text-white">
+                              {t.instrument === 'option'
+                                ? (() => {
+                                    const c = parseOccSymbol(t.symbol)
+                                    return c ? optionLabel(c) : t.symbol
+                                  })()
+                                : t.symbol}
+                            </td>
+                          ) : null}
+                          <td className="px-3 py-2 capitalize">
+                            <span
+                              className={
+                                t.event && t.event !== 'trade'
+                                  ? 'text-amber-300/85'
+                                  : t.side === 'buy'
+                                    ? 'text-emerald-300/85'
+                                    : 'text-red-300/85'
+                              }
+                            >
+                              {t.event && t.event !== 'trade' ? t.event : t.side}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums text-white/80">
+                            {formatInputShares(t.shares)}
+                          </td>
+                          <td className="px-3 py-2 text-xs text-white/55">
+                            {t.currency ?? 'USD'}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums text-white/80">
+                            {fmtStoredPrice(t.price, t.currency)}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums text-white/50">
+                            {(t.fees ?? 0) > 0
+                              ? fmtStoredMoney(t.fees!, t.feesCurrency ?? t.currency)
+                              : '—'}
+                          </td>
+                          {performanceLogHasWireNote ? (
+                            <td className="px-3 py-2 text-white/35">—</td>
+                          ) : null}
+                          {tradeLogHasPositionLink ? (
+                            <td className="px-3 py-2 text-xs text-white/55">
+                              {t.holdingId && onFocusHolding ? (
+                                <button
+                                  type="button"
+                                  className="text-sky-300/85 hover:text-sky-200"
+                                  onClick={() => onFocusHolding(t.holdingId!)}
+                                >
+                                  {holdingsById.get(t.holdingId)?.symbol ?? t.symbol}
+                                </button>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          ) : null}
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              className="mr-2 text-[11px] text-sky-300/80 hover:text-sky-200"
+                              onClick={() => openEdit(t)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="text-[11px] text-red-300/70 hover:text-red-200"
+                              onClick={() => setPendingDelete(t)}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })()
+                  ),
+                )}
               </tbody>
             </table>
+          </div>
           </div>
         ) : (
           <p className="text-[11px] text-white/35">Collapsed — expand to edit or delete trades.</p>
@@ -1118,15 +1824,24 @@ export function PortfolioPerformancePanel({
       <PortfolioTradeDrawer
         open={drawerOpen}
         draft={draft}
+        flowDraft={flowDraft}
+        logKind={logDrawerKind}
+        onLogKindChange={handleLogKindChange}
         portfolio={portfolio}
         scenarios={scenarios}
+        bookTrades={portfolioTrades}
         historyBySymbol={historyPoints}
         quoteCurrencyBySymbol={quoteCurrencyBySymbol}
         onClose={() => {
           setDrawerOpen(false)
           setDraft(null)
+          setFlowDraft(null)
         }}
         onSave={handleSaveTrade}
+        onSaveFlow={handleSaveFlow}
+        editingExistingWire={Boolean(
+          flowDraft && bookExternalFlows.some((f) => f.id === flowDraft.id),
+        )}
       />
 
       <PortfolioTradeImportModal
@@ -1134,12 +1849,14 @@ export function PortfolioPerformancePanel({
         portfolio={portfolio}
         scenarios={scenarios}
         tradesState={tradesState}
+        externalCashState={externalCashState}
         onClose={() => setImportOpen(false)}
         onApply={(next) => {
           const ok = onReplaceTrades(next)
           if (ok) setTradeLogOpen(true)
           return ok
         }}
+        onApplyExternalCash={onReplaceExternalCash}
       />
 
       {pendingClear ? (
@@ -1163,6 +1880,24 @@ export function PortfolioPerformancePanel({
         </ConfirmDialog>
       ) : null}
 
+      {pendingDeleteWire ? (
+        <ConfirmDialog
+          title="Delete wire?"
+          confirmLabel="Delete"
+          onClose={() => setPendingDeleteWire(null)}
+          onConfirm={() => {
+            onDeleteExternalFlow(pendingDeleteWire.id)
+            setPendingDeleteWire(null)
+          }}
+        >
+          <p>
+            Remove {pendingDeleteWire.direction}{' '}
+            {formatMoney(pendingDeleteWire.amount, pendingDeleteWire.currency)} on{' '}
+            {pendingDeleteWire.flowDate}?
+          </p>
+        </ConfirmDialog>
+      ) : null}
+
       {pendingDelete ? (
         <ConfirmDialog
           title="Delete trade?"
@@ -1179,6 +1914,13 @@ export function PortfolioPerformancePanel({
           </p>
         </ConfirmDialog>
       ) : null}
+
+      <PerformanceMetricDrawer
+        open={metricDetailId != null}
+        breakdown={metricBreakdown}
+        displayCurrency={displayCurrency}
+        onClose={() => setMetricDetailId(null)}
+      />
     </div>
   )
 }

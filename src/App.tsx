@@ -14,6 +14,7 @@ import { useSavings } from './hooks/useSavings'
 import { useOverview } from './hooks/useOverview'
 import { usePortfolioContributions } from './hooks/usePortfolioContributions'
 import { usePortfolioTrades } from './hooks/usePortfolioTrades'
+import { usePortfolioExternalCash } from './hooks/usePortfolioExternalCash'
 import { usePortfolioActuals } from './hooks/usePortfolioActuals'
 import { usePortfolioSharedCash } from './hooks/usePortfolioSharedCash'
 import {
@@ -295,7 +296,16 @@ export default function App() {
   const savingsAccounts = savings.accounts
   const overview = useOverview()
   const portfolioContributions = usePortfolioContributions()
-  const portfolioTrades = usePortfolioTrades()
+  const {
+    trades: portfolioTradesState,
+    error: portfolioTradesError,
+    storageRecovery: portfolioTradesStorageRecovery,
+    dismissStorageRecovery: dismissPortfolioTradesStorageRecovery,
+    saveTrade: onSaveTrade,
+    deleteTrade: onDeleteTrade,
+    replace: onReplaceTrades,
+  } = usePortfolioTrades()
+  const portfolioExternalCash = usePortfolioExternalCash()
   const portfolioActuals = usePortfolioActuals()
   const {
     storageRecovery: portfolioActualsStorageRecovery,
@@ -351,6 +361,8 @@ export default function App() {
     const list = [
       projectionsStorageRecovery,
       portfolioStorageRecovery,
+      portfolioTradesStorageRecovery,
+      portfolioExternalCash.storageRecovery,
       incomeCostStorageRecovery,
       portfolioActualsStorageRecovery,
       savingsStorageRecovery,
@@ -362,6 +374,8 @@ export default function App() {
     tab,
     projectionsStorageRecovery,
     portfolioStorageRecovery,
+    portfolioTradesStorageRecovery,
+    portfolioExternalCash.storageRecovery,
     incomeCostStorageRecovery,
     portfolioActualsStorageRecovery,
     savingsStorageRecovery,
@@ -375,6 +389,12 @@ export default function App() {
     }
     if (portfolioStorageRecovery?.storageKey === storageKey) {
       dismissPortfolioStorageRecovery()
+    }
+    if (portfolioTradesStorageRecovery?.storageKey === storageKey) {
+      dismissPortfolioTradesStorageRecovery()
+    }
+    if (portfolioExternalCash.storageRecovery?.storageKey === storageKey) {
+      portfolioExternalCash.dismissStorageRecovery()
     }
     if (incomeCostStorageRecovery?.storageKey === storageKey) {
       dismissIncomeCostStorageRecovery()
@@ -610,7 +630,7 @@ export default function App() {
               <ProjectionsView
                 scenarios={scenarios}
                 portfolios={portfolios}
-                tradesState={portfolioTrades.trades}
+                tradesState={portfolioTradesState}
                 storageError={storageError}
                 upsertScenario={upsertScenario}
                 updateScenario={updateScenario}
@@ -649,11 +669,15 @@ export default function App() {
                 sharedCashError={portfolioSharedCash.error}
                 onSharedCashPatch={portfolioSharedCash.updateFromPortfolioPatch}
                 portfolioActualsMode={portfolioActualsMode}
-                portfolioTrades={portfolioTrades.trades}
-                portfolioTradesError={portfolioTrades.error}
-                onSaveTrade={portfolioTrades.saveTrade}
-                onDeleteTrade={portfolioTrades.deleteTrade}
-                onReplaceTrades={portfolioTrades.replace}
+                portfolioTrades={portfolioTradesState}
+                portfolioTradesError={portfolioTradesError}
+                onSaveTrade={onSaveTrade}
+                onDeleteTrade={onDeleteTrade}
+                onReplaceTrades={onReplaceTrades}
+                portfolioExternalCash={portfolioExternalCash.externalCash}
+                onSaveExternalCashFlow={portfolioExternalCash.saveFlow}
+                onDeleteExternalCashFlow={portfolioExternalCash.deleteFlow}
+                onReplaceExternalCash={portfolioExternalCash.replace}
               />
             )}
 
