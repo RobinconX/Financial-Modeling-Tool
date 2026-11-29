@@ -422,12 +422,12 @@ describe('returnChartMoneyDomain', () => {
 })
 
 describe('chartPortfolioValueMoney', () => {
-  it('prefers fullNavEod over positionsNav for value mode', () => {
+  it('prefers valueChartNav over fullNavEod and positionsNav for value mode', () => {
     const p: ReturnProgressionPoint = {
       date: '2024-01-01',
       positionsNav: 500,
       fullNavEod: 1200,
-      chartTabValue: 10_500,
+      valueChartNav: 10_500,
       netInvested: null,
       totalPnl: null,
       returnPct: null,
