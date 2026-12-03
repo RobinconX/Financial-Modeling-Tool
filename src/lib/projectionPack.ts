@@ -230,17 +230,21 @@ export function mergeImportedScenarios(
   return { next, imported }
 }
 
-/** Single ticker in the file → all. Mixed → those matching the open ticker. */
+/** Single ticker in the file → all. Mixed → matching open ticker, else all (draft / no match). */
 export function defaultImportSelection(
   candidates: ProjectionCandidate[],
   openSymbol: string | null,
 ): string[] {
   if (candidates.length === 0) return []
+  const allKeys = candidates.map((c) => c.key)
   const symbols = new Set(candidates.map((c) => c.scenario.symbol))
-  if (symbols.size <= 1) return candidates.map((c) => c.key)
+  if (symbols.size <= 1) return allKeys
   const want = openSymbol?.toUpperCase() ?? null
-  if (!want) return []
-  return candidates.filter((c) => c.scenario.symbol === want).map((c) => c.key)
+  if (!want) return allKeys
+  const matched = candidates
+    .filter((c) => c.scenario.symbol.toUpperCase() === want)
+    .map((c) => c.key)
+  return matched.length > 0 ? matched : allKeys
 }
 
 export function formatImportMessage(imported: SavedScenario[]): string {
