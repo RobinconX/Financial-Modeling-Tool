@@ -66,12 +66,21 @@ export function tradesForPerformanceLog(
   return scopedTrades
 }
 
+/** Book wires apply to whole-portfolio Performance only — not single-ticker scope. */
+export function externalFlowsForPerformanceScope(
+  bookFlows: readonly PortfolioExternalCashFlow[],
+  scopeSymbol: string | null,
+): readonly PortfolioExternalCashFlow[] {
+  return scopeSymbol ? [] : bookFlows
+}
+
 export function wiresForPerformanceLog(
   filter: TradeLogKindFilter,
   bookFlows: readonly PortfolioExternalCashFlow[],
   scopeSymbol: string | null,
 ): readonly PortfolioExternalCashFlow[] {
-  if (filter === 'wires' || (filter === 'all' && !scopeSymbol)) {
+  if (scopeSymbol) return []
+  if (filter === 'wires' || filter === 'all') {
     return bookFlows
   }
   return []
