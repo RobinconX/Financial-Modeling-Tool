@@ -151,7 +151,8 @@ function rowFromSymbol(
   }
 }
 
-function equitySymbolsHeldMismatch(
+/** Equity ledger share counts vs Positions rows (whole-book; options excluded). */
+export function equityLedgerPositionMismatchWarnings(
   portfolio: SavedPortfolio,
   trades: PortfolioTrade[],
   asOfDate: string,
@@ -325,7 +326,7 @@ export function buildPerformanceMetricBreakdown(
 ): PerformanceMetricBreakdown {
   const { summary, capitalStats, peakPortfolio, optionsAggregate, perfCtx } = ctx
   const warnings = appendFxWarnings(
-    equitySymbolsHeldMismatch(
+    equityLedgerPositionMismatchWarnings(
       ctx.portfolio,
       ctx.trades,
       ctx.asOfDate,
