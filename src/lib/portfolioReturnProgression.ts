@@ -417,3 +417,44 @@ export function computeBookTimeWeightedReturn(
 ): TwrResult {
   return twrResultFromProgression(buildFullReturnProgression(input))
 }
+
+/**
+ * Whole-book wires attach only when this symbol is the sole equity on the book
+ * (no multi-ticker wire allocation).
+ */
+export function symbolTwrIncludesBookWires(
+  equitySymbolCount: number,
+  performanceScopeSymbol: string | null | undefined,
+  bookHasWires: boolean,
+): boolean {
+  return Boolean(bookHasWires && !performanceScopeSymbol && equitySymbolCount === 1)
+}
+
+/** Per-equity TWR via the same progression engine as the return chart. */
+export function computeEquitySymbolTimeWeightedReturn(
+  symbol: string,
+  symbolTrades: readonly PortfolioTrade[],
+  base: Omit<BuildFullReturnProgressionInput, 'trades' | 'externalFlows'>,
+  bookExternalFlows: readonly PortfolioExternalCashFlow[],
+  options: {
+    equitySymbolCount: number
+    performanceScopeSymbol: string | null | undefined
+  },
+): TwrResult {
+  const equityTrades = symbolTrades.filter(
+    (t) => tradeInstrument(t) !== 'option' && t.symbol === symbol,
+  )
+  if (equityTrades.length === 0) return { twr: null, status: 'na' }
+
+  const attachWires = symbolTwrIncludesBookWires(
+    options.equitySymbolCount,
+    options.performanceScopeSymbol,
+    bookExternalFlows.length > 0,
+  )
+
+  return computeBookTimeWeightedReturn({
+    ...base,
+    trades: [...equityTrades],
+    externalFlows: attachWires ? bookExternalFlows : [],
+  })
+}

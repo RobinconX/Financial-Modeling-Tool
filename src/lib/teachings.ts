@@ -1281,7 +1281,7 @@ The header **select** switches **equity** scope only (**Whole portfolio** or one
 
 - **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Current cash (Cash tab)** matches the Cash tab opening row in the active **USD/CHF** display currency. It is not **Cash after year** and not daily settlement cash from the trade log. When wires are logged, **Total deposits** and **Total withdrawals** (Performance wire log only; not implied top-ups) appear here too. The section shows when there are trades **or** wires.
 - **Position** (single ticker) — ledger shares, average cost / breakeven, gross buys, sell proceeds, % sold, open cost basis, current value
-- **TWR** — time-weighted return **per ticker** from daily price history (lazy fetch, shared cache with Comparables); shows **Unavailable** when history cannot cover the holding window
+- **TWR** — time-weighted return **per ticker** using the same progression math as the return chart on that symbol’s trades (settlement cash from its buy/sell flows; book **wires** only when it is the **only** equity on the book). Multi-ticker books do **not** split wires across rows. In **one-ticker** scope, the row matches the snapshot/chart TWR for that name. Shows **Unavailable** when price history cannot cover the window
 
 Whole-portfolio **By symbol** lists **open** ledger rows first (status, **TWR**, return on buys, **Concentration**). Fully sold tickers sit under **Closed positions (N)** (collapsed by default); their realized P&L still rolls into snapshot cards and totals above.
 
