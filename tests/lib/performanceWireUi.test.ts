@@ -11,6 +11,29 @@ describe('wire UX consolidation', () => {
     expect(rows[0]!.amount).toBe(10000)
   })
 
+  it('parses IBKR cash transfer CSV (Settle Date, Amount, Type, Currency)', () => {
+    const text = [
+      'Settle Date,Amount,Type,Currency,Description',
+      '2024-03-15,-2500.00,Withdrawal,USD,Wire to bank',
+      '2024-01-10,10000,Deposits & Withdrawals,USD,Electronic Fund Transfer',
+      '2024-06-01,25.5,Dividends,USD,AAPL',
+    ].join('\n')
+    const { rows, errors } = parseExternalCashCsv(text, 'p1')
+    expect(errors).toHaveLength(0)
+    expect(rows).toHaveLength(2)
+    const deposit = rows.find((r) => r.flowDate === '2024-01-10')
+    const withdrawal = rows.find((r) => r.flowDate === '2024-03-15')
+    expect(deposit?.direction).toBe('deposit')
+    expect(withdrawal?.direction).toBe('withdrawal')
+    expect(withdrawal?.amount).toBe(2500)
+  })
+
+  it('guide mentions IBKR wire CSV columns', () => {
+    const body = getGuide('portfolio.performance')?.body ?? ''
+    expect(body).toContain('Settle Date')
+    expect(body).toContain('CurrencyPrimary')
+  })
+
   it('guide documents Trade log wires and not a separate Wire transfers section', () => {
     const body = getGuide('portfolio.performance')?.body ?? ''
     expect(body).toContain('All | Equities | Options | Wires')

@@ -1631,7 +1631,8 @@ export function PortfolioPerformancePanel({
             {tradeLogKindFilter === 'wires' ? (
               <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
                 <label className="text-[11px] text-white/45">
-                  Paste CSV (columns: flowDate, direction, amount, currency, note)
+                  Paste CSV — generic (flowDate, direction, amount) or IBKR cash transfer (Settle
+                  Date, Amount, Type, Currency)
                 </label>
                 <textarea
                   className="input mt-1 min-h-[3rem] w-full font-mono !text-xs"
