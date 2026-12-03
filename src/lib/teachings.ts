@@ -205,7 +205,7 @@ Manual **%** on a Budget year must sum with other claims; any unclaimed net from
 
 ## How to interpret
 
-Disabled series drop out of the chart but stay configured. Missing portfolio links show a warning until you pick a valid book.
+Disabled series drop out of the chart but stay configured. Missing portfolio links show an amber warning until you pick a valid book. **Year → Budget scenario** rows with a deleted scenario show **Missing budget scenario** and amber text — cash from that link counts as 0 until you re-select.
 
 > Stack order is **bottom-to-top** in bars — the first group in the list is the bottom slice.
 
@@ -242,6 +242,8 @@ Ordered rows under the chart. Each row’s **From** year lasts until the next ro
 - **Keep Budget as in…** — that Budget’s income is in and its costs are the draw
 
 Each row shows resolved **in → out** for its start year. **+ Period** adds the next stage (full work → part-time → stopped).
+
+If a period points at a Budget scenario that was deleted, the row highlights amber with **Missing budget scenario** — income and draw use 0 until you pick a live scenario or switch to **Manual income**.
 
 ### Draw order
 

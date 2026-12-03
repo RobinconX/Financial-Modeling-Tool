@@ -81,6 +81,15 @@ export function scenarioDisplayName(s: CashflowScenario): string {
   return `${y} · ${n}`
 }
 
+/** True when a saved id points at a Budget scenario that no longer exists. */
+export function isStaleIncomeCostScenarioId(
+  scenarioId: string | null | undefined,
+  scenarios: CashflowScenario[],
+): boolean {
+  if (!scenarioId) return false
+  return !scenarios.some((s) => s.id === scenarioId)
+}
+
 export function newCashflowLine(
   scenarioId: string,
   kind: CashflowKind,
