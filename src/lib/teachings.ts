@@ -1086,6 +1086,8 @@ Deposits are plan lines — they move **Cash** on the **Chart** / grid in future
 
 Surplus-linked rows resolve when Budget net and FX are available.
 
+If a row’s linked Budget scenario was deleted, the scenario picker shows **Missing budget scenario** in amber — surplus preview and planned amounts use **0** until you pick a live scenario.
+
 ## Example
 
 Opening **display currency 10k**, **2026** fixed deposit **5k**, perpetual **+2k/yr** after **2028**. A **2027** sell on **Positions** adds proceeds to **2027** cash before the next buy spends it.
