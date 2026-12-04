@@ -1266,14 +1266,14 @@ Use **Edit** or **Delete** on any row in the trade log. When a trade was saved w
 
 **+ Trade** opens **Equity**, **Option**, or **Wire**. Wires are deposits and withdrawals for TWR (not Cash-tab year deposits).
 
-The **Trade log** lists trades and wires on one timeline. Filter **All | Equities | Options | Wires** (saved per book). **Equities** respect the scope select; **Options** and **Wires** are whole-book. Wire rows show **Deposit** or **Withdrawal** with amount in display currency; **Edit** and **Delete** in the log. Paste wire **CSV** when **Wires** is selected. **Implied** TWR cash top-ups appear in a compact list and the return-chart footnote — not as wires and not in deposit totals.
+The **Trade log** lists trades and wires on one timeline. Filter **All | Equities | Options | Wires** (saved per book). **Equities** respect the scope select; the **Options** filter stays whole-book. **Wires** (and wire rows in **All**) appear only on **Whole portfolio** — they are hidden on one stock. Wire rows show **Deposit** or **Withdrawal** with amount in display currency; **Edit** and **Delete** in the log. Paste wire **CSV** when **Wires** is selected (whole portfolio only). **Implied** TWR cash top-ups appear in a compact list and the return-chart footnote — not as wires and not in deposit totals.
 
 ### Scope
 
 The header **select** switches **equity** scope only (**Whole portfolio** or one stock ticker). **Options** are always summarized in **Options P/L (whole book)** below the return chart — not in the scope dropdown.
 
 - **Whole portfolio** — rollup across every **stock** that has any logged trade on this book, including **closed** names (fully sold) and symbol-only trades you never sized in **Positions**
-- **One ticker** — summary cards, **By symbol**, and **Trade log** show only that **stock**; option rows stay in the book-wide Options P/L block
+- **One ticker** — summary cards, **By symbol**, and **Trade log** show only that **stock**; option rows stay in the book-wide Options P/L block. Performance **wires** do not apply to one stock — return **Value**, **Net invested**, and **Activity** deposit totals use that ticker's trade cash only (same as books with no wire log).
 
 > Realized P&L on closed tickers still counts in the whole-portfolio rollup. Whole-book **snapshot** cards still include options in total P&L.
 
@@ -1281,7 +1281,7 @@ The header **select** switches **equity** scope only (**Whole portfolio** or one
 
 ### Stats blocks
 
-- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Current cash (Cash tab)** matches the Cash tab opening row in the active **USD/CHF** display currency. It is not **Cash after year** and not daily settlement cash from the trade log. When wires are logged, **Total deposits** and **Total withdrawals** (Performance wire log only; not implied top-ups) appear here too. The section shows when there are trades **or** wires.
+- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Current cash (Cash tab)** matches the Cash tab opening row in the active **USD/CHF** display currency. It is not **Cash after year** and not daily settlement cash from the trade log. When wires are logged, **Total deposits** and **Total withdrawals** (Performance wire log only; not implied top-ups) appear on **whole portfolio** only — not on one stock. The section shows when there are trades **or** wires.
 - **Position** (single ticker) — ledger shares, average cost / breakeven, gross buys, sell proceeds, % sold, open cost basis, current value
 - **TWR** — time-weighted return **per ticker** from daily price history (lazy fetch, shared cache with Comparables); shows **Unavailable** when history cannot cover the holding window
 
@@ -1311,7 +1311,7 @@ Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggl
 
 > **Wire CSV:** paste flowDate,direction,amount,currency in the Trade log when **Wires** is selected.
 
-- **Value** — each day is **full book value** in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **settlement cash through that day** (Performance **wires** on each wire date, including any pre–first-trade seed, plus buy/sell cash from trades). Cash does **not** repeat the Cash-tab opening row on every day — only what the wire and trade ledger implies by that date. A stock sale does not drop Value — proceeds stay in settlement cash. Only logged **withdrawals** shrink cash. **Activity → Current cash (Cash tab)** is still the opening row, not this cash leg. **Net invested** overlay is cumulative wires only (not implied top-ups). **TWR** linking uses the same floored settlement cash on positions (no Cash-tab opening baseline).
+- **Value** — each day is scoped value in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **settlement cash through that day**. On **whole portfolio**, cash includes Performance **wires** on each wire date (including any pre–first-trade seed) plus buy/sell cash from all trades. On **one stock**, cash comes from that ticker's trades only — not book-wide wires. Cash does **not** repeat the Cash-tab opening row on every day. A stock sale does not drop Value — proceeds stay in settlement cash. Only logged **withdrawals** shrink cash (whole portfolio). **Activity → Current cash (Cash tab)** is still the opening row, not this cash leg. **Net invested** overlay is cumulative wires on whole portfolio (trade cash on one stock; not implied top-ups). **TWR** linking uses the same floored settlement cash on positions (no Cash-tab opening baseline).
 
 ### Net invested overlay
 

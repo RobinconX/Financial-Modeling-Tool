@@ -80,6 +80,7 @@ import { externalFlowsForPortfolio, parseExternalCashCsv } from '../../lib/portf
 import {
   buildFilteredPerformanceLogRows,
   type PerformanceLogDrawerKind,
+  externalFlowsForPerformanceScope,
   summarizeExternalWireTotals,
 } from '../../lib/performanceTradeLog'
 import {
@@ -567,9 +568,14 @@ export function PortfolioPerformancePanel({
     [externalCashState, portfolio.id],
   )
 
+  const scopedExternalFlows = useMemo(
+    () => externalFlowsForPerformanceScope(bookExternalFlows, scopeSymbol),
+    [bookExternalFlows, scopeSymbol],
+  )
+
   const wireTotals = useMemo(
-    () => summarizeExternalWireTotals(bookExternalFlows, perfCtx),
-    [bookExternalFlows, perfCtx],
+    () => summarizeExternalWireTotals(scopedExternalFlows, perfCtx),
+    [scopedExternalFlows, perfCtx],
   )
 
   const cashTabCurrentCash = useMemo(() => {
@@ -586,7 +592,7 @@ export function PortfolioPerformancePanel({
       asOfDate,
       perfCtx,
       currentYear,
-      externalFlows: bookExternalFlows,
+      externalFlows: scopedExternalFlows,
     }),
     [
       progressionTrades,
@@ -596,7 +602,7 @@ export function PortfolioPerformancePanel({
       asOfDate,
       perfCtx,
       currentYear,
-      bookExternalFlows,
+      scopedExternalFlows,
     ],
   )
 
@@ -850,8 +856,8 @@ export function PortfolioPerformancePanel({
   )
 
   const performanceLogHasWireNote = useMemo(
-    () => bookExternalFlows.some((f) => f.note?.trim()),
-    [bookExternalFlows],
+    () => scopedExternalFlows.some((f) => f.note?.trim()),
+    [scopedExternalFlows],
   )
 
   useEffect(() => {
@@ -1119,7 +1125,7 @@ export function PortfolioPerformancePanel({
         value: fmt(cashTabCurrentCash),
       })
     }
-    if (bookExternalFlows.length > 0) {
+    if (!scopeSymbol && bookExternalFlows.length > 0) {
       rows.push({
         label: 'Total deposits',
         value: fmt(wireTotals.totalDeposits),

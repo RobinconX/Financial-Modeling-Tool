@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildFilteredPerformanceLogRows,
   buildPerformanceLogRows,
+  externalFlowsForPerformanceScope,
 } from '../../src/lib/performanceTradeLog'
 import type { PortfolioExternalCashFlow, PortfolioTrade } from '../../src/types'
 import type { PerfDisplayContext } from '../../src/lib/portfolioTradeFx'
@@ -52,6 +53,23 @@ describe('buildFilteredPerformanceLogRows', () => {
     )
     expect(rows.every((r) => r.kind === 'wire')).toBe(true)
     expect(rows).toHaveLength(1)
+  })
+
+  it('hides wires in ticker scope for Wires filter', () => {
+    const rows = buildFilteredPerformanceLogRows(
+      'wires',
+      [equity],
+      [equity, option],
+      [wire],
+      'AAPL',
+      perfCtx,
+    )
+    expect(rows).toHaveLength(0)
+  })
+
+  it('externalFlowsForPerformanceScope strips book wires when scoped', () => {
+    expect(externalFlowsForPerformanceScope([wire], 'AAPL')).toEqual([])
+    expect(externalFlowsForPerformanceScope([wire], null)).toEqual([wire])
   })
 
   it('hides wires in ticker scope for All', () => {
