@@ -6,11 +6,11 @@ import {
   copyScenarioAsNew,
   DEFAULT_CASHFLOW_TABLE_SORT,
   formatPaymentScheduleSummary,
+  isStaleIncomeCostScenarioId,
   monthlyFromYearly,
   moveScenario,
   newScenario,
   parseCashflowTableSort,
-  isStaleIncomeCostScenarioId,
   scenarioTotals,
   setAmountFromMonthly,
   setAmountFromYearly,
@@ -55,9 +55,7 @@ describe('monthly / yearly conversion', () => {
 })
 
 describe('isStaleIncomeCostScenarioId', () => {
-  const scenarios: CashflowScenario[] = [
-  { id: 'live', name: 'Base', sortOrder: 0, year: 2026 },
-  ]
+  const scenarios: CashflowScenario[] = [{ id: 'live', name: 'Base', sortOrder: 0, year: 2026 }]
 
   it('is false for empty id', () => {
     expect(isStaleIncomeCostScenarioId('', scenarios)).toBe(false)
