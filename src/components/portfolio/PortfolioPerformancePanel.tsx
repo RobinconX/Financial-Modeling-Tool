@@ -76,7 +76,11 @@ import {
 import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 import { PortfolioTradeDrawer } from './PortfolioTradeDrawer'
 import { PortfolioTradeImportModal } from './PortfolioTradeImportModal'
-import { externalFlowsForPortfolio, parseExternalCashCsv } from '../../lib/portfolioExternalCash'
+import {
+  clearWiresForPortfolio,
+  externalFlowsForPortfolio,
+  parseExternalCashCsv,
+} from '../../lib/portfolioExternalCash'
 import {
   buildFilteredPerformanceLogRows,
   type PerformanceLogDrawerKind,
@@ -84,9 +88,11 @@ import {
   summarizeExternalWireTotals,
 } from '../../lib/performanceTradeLog'
 import {
+  ACTIVITY_CASH_TAB_VS_VALUE_NOTE,
   cashTabBalanceDisplayAsOf,
   cashTabCurrentCashDisplay,
 } from '../../lib/portfolioCashTab'
+import { derivedSettlementCashToday } from '../../lib/portfolioDerivedCash'
 import type { TradeLogKindFilter } from '../../lib/performancePanelUi'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 import {
@@ -474,6 +480,11 @@ export function PortfolioPerformancePanel({
 
   const asOfDate = todayIsoDate()
 
+  const bookExternalFlows = useMemo(
+    () => externalFlowsForPortfolio(externalCashState, portfolio.id),
+    [externalCashState, portfolio.id],
+  )
+
   const summary = useMemo(
     () =>
       computePortfolioPerformance(
@@ -488,8 +499,14 @@ export function PortfolioPerformancePanel({
   )
 
   const capitalStats = useMemo(
-    () => computeCapitalContributionStats(capitalTrades, asOfDate, perfCtx),
-    [capitalTrades, asOfDate, perfCtx],
+    () =>
+      computeCapitalContributionStats(
+        capitalTrades,
+        asOfDate,
+        perfCtx,
+        bookExternalFlows,
+      ),
+    [capitalTrades, asOfDate, perfCtx, bookExternalFlows],
   )
 
   const cashTabToday = useMemo(
@@ -566,11 +583,6 @@ export function PortfolioPerformancePanel({
     return out
   }, [equityTradesBySymbol])
 
-  const bookExternalFlows = useMemo(
-    () => externalFlowsForPortfolio(externalCashState, portfolio.id),
-    [externalCashState, portfolio.id],
-  )
-
   const scopedExternalFlows = useMemo(
     () => externalFlowsForPerformanceScope(bookExternalFlows, scopeSymbol),
     [bookExternalFlows, scopeSymbol],
@@ -585,6 +597,17 @@ export function PortfolioPerformancePanel({
     if (scopeSymbol) return null
     return cashTabCurrentCashDisplay(portfolio, displayCurrency, usdToChf ?? null)
   }, [scopeSymbol, portfolio, displayCurrency, usdToChf])
+
+  const valueChartSettlementCashToday = useMemo(() => {
+    if (scopeSymbol) return null
+    if (portfolioTrades.length === 0 && bookExternalFlows.length === 0) return null
+    return derivedSettlementCashToday(
+      portfolioTrades,
+      asOfDate,
+      bookExternalFlows,
+      perfCtx,
+    )
+  }, [scopeSymbol, portfolioTrades, asOfDate, bookExternalFlows, perfCtx])
 
   const returnProgressionInput = useMemo(
     () => ({
@@ -661,6 +684,7 @@ export function PortfolioPerformancePanel({
       snapshotTwr,
       snapshotMwr,
       equityTradesBySymbol,
+      externalFlows: bookExternalFlows,
     }),
     [
       capitalTrades,
@@ -680,6 +704,7 @@ export function PortfolioPerformancePanel({
       snapshotTwr,
       snapshotMwr,
       equityTradesBySymbol,
+      bookExternalFlows,
     ],
   )
 
@@ -869,6 +894,7 @@ export function PortfolioPerformancePanel({
   const [draft, setDraft] = useState<PortfolioTrade | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PortfolioTrade | null>(null)
   const [pendingClear, setPendingClear] = useState(false)
+  const [clearWiresWithTrades, setClearWiresWithTrades] = useState(true)
   const [tradeLogOpen, setTradeLogOpen] = useState(false)
   const [tradeLogKindFilter, setTradeLogKindFilter] = useState<TradeLogKindFilter>(
     () => loadPerformanceOptionsUi(portfolio.id).tradeLogKindFilter,
@@ -1180,6 +1206,12 @@ export function PortfolioPerformancePanel({
         value: fmt(cashTabCurrentCash),
       })
     }
+    if (!scopeSymbol && valueChartSettlementCashToday != null) {
+      rows.push({
+        label: `Settlement cash today (Value chart, ${displayCurrency})`,
+        value: fmt(valueChartSettlementCashToday),
+      })
+    }
     if (!scopeSymbol && bookExternalFlows.length > 0) {
       rows.push({
         label: 'Total deposits',
@@ -1206,6 +1238,7 @@ export function PortfolioPerformancePanel({
     wireTotals.totalDeposits,
     wireTotals.totalWithdrawals,
     cashTabCurrentCash,
+    valueChartSettlementCashToday,
   ])
 
   const holdingRows = useMemo(() => {
@@ -1304,7 +1337,10 @@ export function PortfolioPerformancePanel({
             <button
               type="button"
               className="btn-ghost !px-2.5 !py-1 !text-xs"
-              onClick={() => setPendingClear(true)}
+              onClick={() => {
+                setClearWiresWithTrades(true)
+                setPendingClear(true)
+              }}
               disabled={portfolioTrades.length === 0}
             >
               Clear
@@ -1347,11 +1383,22 @@ export function PortfolioPerformancePanel({
       ) : null}
 
       {scopedTrades.length > 0 || bookExternalFlows.length > 0 ? (
-        <section className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
-            Activity
-          </h4>
+        <section
+          className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5"
+          data-guide-anchor="portfolio.performance.activity"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
+              Activity
+            </h4>
+            {!scopeSymbol && cashTabCurrentCash != null ? (
+              <FeatureGuideButton id="portfolio.performance.activity" />
+            ) : null}
+          </div>
           <CompactStats rows={activityRows} />
+          {!scopeSymbol && cashTabCurrentCash != null ? (
+            <p className="text-[11px] leading-snug text-white/50">{ACTIVITY_CASH_TAB_VS_VALUE_NOTE}</p>
+          ) : null}
         </section>
       ) : null}
 
@@ -1933,6 +1980,9 @@ export function PortfolioPerformancePanel({
           onConfirm={() => {
             const next = clearTradesForPortfolio(tradesState, portfolio.id)
             onReplaceTrades(next)
+            if (clearWiresWithTrades && bookExternalFlows.length > 0) {
+              onReplaceExternalCash(clearWiresForPortfolio(externalCashState, portfolio.id))
+            }
             setPendingClear(false)
             setTradeLogOpen(false)
           }}
@@ -1943,6 +1993,29 @@ export function PortfolioPerformancePanel({
             <span className="text-white/85">{portfolio.name}</span>. Export first if you
             want a backup. Positions are unchanged.
           </p>
+          {bookExternalFlows.length > 0 ? (
+            <>
+              <label className="mt-2 flex cursor-pointer items-start gap-2 text-white/80">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={clearWiresWithTrades}
+                  onChange={(e) => setClearWiresWithTrades(e.target.checked)}
+                />
+                <span>
+                  Also clear {bookExternalFlows.length} Performance wire
+                  {bookExternalFlows.length === 1 ? '' : 's'} (deposits / withdrawals for
+                  TWR)
+                </span>
+              </label>
+              {!clearWiresWithTrades ? (
+                <p className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-amber-100/90">
+                  Leftover wires keep this book on external-flow TWR and can show a
+                  cash-only return path with no trades.
+                </p>
+              ) : null}
+            </>
+          ) : null}
         </ConfirmDialog>
       ) : null}
 

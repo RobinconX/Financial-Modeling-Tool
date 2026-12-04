@@ -1,6 +1,7 @@
 import type {
   DisplayCurrency,
   PortfolioContributionsState,
+  PortfolioExternalCashFlow,
   PortfolioTrade,
   SavedPortfolio,
   SavedScenario,
@@ -124,6 +125,7 @@ export type PerformanceBreakdownContext = {
   snapshotTwr: TwrResult
   snapshotMwr: MwrResult
   equityTradesBySymbol: Map<string, PortfolioTrade[]>
+  externalFlows: readonly PortfolioExternalCashFlow[]
 }
 
 function rowFromSymbol(
@@ -409,17 +411,20 @@ export function buildPerformanceMetricBreakdown(
       }
     }
     case 'peakNetInvested': {
+      const usesWires = ctx.externalFlows.length > 0
       const timelineRows = buildPeakNetInvestedTimeline(
         ctx.trades,
         ctx.asOfDate,
         perfCtx,
+        ctx.externalFlows,
       )
-      const peakRecon = peakNetCapitalReconciliation(ctx)
+      const peakRecon = usesWires ? undefined : peakNetCapitalReconciliation(ctx)
       return {
         metricId,
         title: 'Peak net invested capital',
-        formula:
-          'Maximum running net of buy contributions − sell proceeds through today (one net step per calendar day). Trade cash flows use USD/CHF on each trade date.',
+        formula: usesWires
+          ? 'Maximum running cumulative Performance wires (deposits − withdrawals) through today, one step per flow date. Same basis as chart Net invested. ECB trade-date FX when loaded.'
+          : 'Maximum running net of buy contributions − sell proceeds through today (one net step per calendar day). Trade cash flows use USD/CHF on each trade date.',
         inputs: [
           ...baseInputs,
           { label: 'Peak', value: String(capitalStats.peakNet) },
@@ -453,10 +458,13 @@ export function buildPerformanceMetricBreakdown(
     }
     case 'snapshotReturn': {
       const total = ctx.snapshotReturnPct ?? 0
+      const usesWires = ctx.externalFlows.length > 0
       return {
         metricId,
         title: 'Snapshot return %',
-        formula: 'Total P&L ÷ peak net invested capital.',
+        formula: usesWires
+          ? 'Total P&L ÷ peak net invested capital (cumulative Performance wires when wired).'
+          : 'Total P&L ÷ peak net invested capital.',
         inputs: [
           { label: 'Total P&L', value: String(summary.totalPnl) },
           { label: 'Peak net invested', value: String(capitalStats.peakNet) },

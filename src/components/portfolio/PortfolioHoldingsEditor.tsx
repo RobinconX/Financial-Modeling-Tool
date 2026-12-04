@@ -36,7 +36,11 @@ import {
   type PropagatePortfolioFields,
   withResolvedDepositAmounts,
 } from '../../lib/portfolio'
-import { scenarioDisplayName, scenarioTotals } from '../../lib/incomeCost'
+import {
+  isStaleIncomeCostScenarioId,
+  scenarioDisplayName,
+  scenarioTotals,
+} from '../../lib/incomeCost'
 import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 import { formatMoney, formatPrice, parseMoney } from '../../lib/format'
 import { amountToDisplay, fixedAmountToUsd, fromDisplay, toDisplay } from '../../lib/fx'
@@ -1728,6 +1732,10 @@ function PerpetualDepositRow({
     [incomeCostScenarios],
   )
 
+  const staleSurplusBudget =
+    source === 'surplus' &&
+    isStaleIncomeCostScenarioId(perpetual?.surplusScenarioId, incomeCostScenarios)
+
   return (
     <div className="rounded-lg border border-sky-500/20 bg-sky-500/[0.06] px-2 py-2">
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -1828,7 +1836,9 @@ function PerpetualDepositRow({
             <div className="space-y-1">
               <div className="flex flex-wrap gap-1.5">
                 <select
-                  className="input min-w-[8rem] flex-1 !py-1.5 !text-xs"
+                  className={`input min-w-[8rem] flex-1 !py-1.5 !text-xs ${
+                    staleSurplusBudget ? 'border-amber-500/45 text-amber-100/90' : ''
+                  }`}
                   value={perpetual?.surplusScenarioId ?? ''}
                   onChange={(e) =>
                     onChange({
@@ -1840,6 +1850,9 @@ function PerpetualDepositRow({
                   <option value="" disabled>
                     {orderedScenarios.length ? 'Scenario…' : 'No Budget scenarios'}
                   </option>
+                  {staleSurplusBudget && perpetual?.surplusScenarioId ? (
+                    <option value={perpetual.surplusScenarioId}>Missing budget scenario</option>
+                  ) : null}
                   {orderedScenarios.map((s) => (
                     <option key={s.id} value={s.id}>
                       {scenarioDisplayName(s)}
@@ -1875,7 +1888,12 @@ function PerpetualDepositRow({
                   </span>
                 </div>
               </div>
-              {resolvedUsd > 0 && (
+              {staleSurplusBudget ? (
+                <p className="text-[10px] leading-snug text-amber-300/90">
+                  Missing budget scenario — pick a live scenario. Perpetual surplus uses 0 until
+                  fixed.
+                </p>
+              ) : resolvedUsd > 0 ? (
                 <p className="text-[10px] text-white/40">
                   ≈{' '}
                   {formatMoney(
@@ -1884,7 +1902,7 @@ function PerpetualDepositRow({
                   )}
                   / year after {lastExplicitYear}
                 </p>
-              )}
+              ) : null}
             </div>
           )}
         </div>
@@ -2003,16 +2021,22 @@ function DepositRow({
     [incomeCostScenarios],
   )
 
+  const staleSurplusBudget = isStaleIncomeCostScenarioId(
+    deposit.surplusScenarioId,
+    incomeCostScenarios,
+  )
+
   const surplusPreview = useMemo(() => {
-    if (source !== 'surplus' || !deposit.surplusScenarioId) return null
+    if (source !== 'surplus' || !deposit.surplusScenarioId || staleSurplusBudget) return null
     const totals = scenarioTotals(incomeCostLines, deposit.surplusScenarioId)
     const surplusChf = Math.max(0, totals.netYearly)
     const pct = Number.isFinite(deposit.surplusPercent) ? Math.max(0, deposit.surplusPercent!) : 0
+    const linked = orderedScenarios.find((s) => s.id === deposit.surplusScenarioId)
+    if (!linked) return null
     return {
       surplusChf,
       depositChf: surplusChf * (pct / 100),
-      scenarioName:
-        orderedScenarios.find((s) => s.id === deposit.surplusScenarioId)?.name ?? 'Scenario',
+      scenarioName: linked.name,
     }
   }, [
     source,
@@ -2020,6 +2044,7 @@ function DepositRow({
     deposit.surplusPercent,
     incomeCostLines,
     orderedScenarios,
+    staleSurplusBudget,
   ])
 
   function commitYear() {
@@ -2195,7 +2220,9 @@ function DepositRow({
           <div className="space-y-1.5">
             <div className="flex flex-wrap gap-1.5">
               <select
-                className="input min-w-[8rem] flex-1 !py-1.5 !text-xs"
+                className={`input min-w-[8rem] flex-1 !py-1.5 !text-xs ${
+                  staleSurplusBudget ? 'border-amber-500/45 text-amber-100/90' : ''
+                }`}
                 value={deposit.surplusScenarioId ?? ''}
                 onChange={(e) =>
                   onCommit({
@@ -2208,6 +2235,9 @@ function DepositRow({
                 <option value="" disabled>
                   {orderedScenarios.length ? 'Scenario…' : 'No Budget scenarios'}
                 </option>
+                {staleSurplusBudget && deposit.surplusScenarioId ? (
+                  <option value={deposit.surplusScenarioId}>Missing budget scenario</option>
+                ) : null}
                 {orderedScenarios.map((s) => {
                   const net = scenarioTotals(incomeCostLines, s.id).netYearly
                   return (
@@ -2237,7 +2267,15 @@ function DepositRow({
                 </span>
               </div>
             </div>
-            {surplusPreview ? (
+            {staleSurplusBudget ? (
+              <p className="text-[10px] leading-snug text-amber-300/90">
+                Missing budget scenario — pick a live scenario. Surplus preview and plan amounts use
+                0 until fixed.
+                {usdToChf == null ? (
+                  <span className="text-amber-300/80"> (also needs FX rate)</span>
+                ) : null}
+              </p>
+            ) : surplusPreview ? (
               <p className="text-[10px] leading-snug text-white/40">
                 {surplusPreview.scenarioName}: surplus{' '}
                 <span className="tabular-nums text-white/60">
