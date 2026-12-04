@@ -34,6 +34,12 @@ describe('wire UX consolidation', () => {
     expect(body).toContain('CurrencyPrimary')
   })
 
+  it('activity guide explains Cash tab vs Value settlement cash', () => {
+    const body = getGuide('portfolio.performance.activity')?.body ?? ''
+    expect(body).toContain('Settlement cash today (Value chart)')
+    expect(body).toContain('Current cash (Cash tab)')
+  })
+
   it('guide documents Trade log wires and not a separate Wire transfers section', () => {
     const body = getGuide('portfolio.performance')?.body ?? ''
     expect(body).toContain('All | Equities | Options | Wires')

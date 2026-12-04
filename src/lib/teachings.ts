@@ -1436,6 +1436,45 @@ Buy **10** \`MSFT\` @ **$400** fee **$5**; later sell **4** @ **$450**. Realized
     parentId: 'portfolio',
     order: 6,
   },
+  'portfolio.performance.activity': {
+    id: 'portfolio.performance.activity',
+    title: 'Activity cash figures',
+    summary:
+      'Why Current cash (Cash tab) and Settlement cash (Value chart) in Activity can differ—they answer different questions and are not a missing-cash bug.',
+    body: `## How it works
+
+On **whole portfolio** scope, **Activity** can show two cash lines:
+
+- **Current cash (Cash tab)** — the **opening row** for this calendar year in the active **USD/CHF** display currency. Same number as the Cash tab summary and **Chart Now**. It does not walk daily trade settlement.
+- **Settlement cash today (Value chart)** — cash implied by the Performance ledger through today: **wires** on their dates (including any pre–first-trade deposit) plus buy/sell proceeds from logged trades. This is the cash leg inside **Value** on the return chart for today.
+
+> Neither line is “wrong.” They are different views on purpose after v1.0.14.
+
+### Value vs Cash tab on the chart
+
+**Value** builds each day as open positions (history or live marks) plus **settlement cash through that day**. It does **not** copy the Cash-tab opening row onto every historical day.
+
+> Log a **wire** on the Trade log when opening cash (or new external money) should enter **Value** on a specific date.
+
+## How to interpret
+
+- A **higher Cash tab** line with **lower settlement cash** usually means opening cash lives in the Cash tab plan but is **not** wired into Performance yet.
+- After sells, **Value** stays level because proceeds sit in settlement cash; only **withdrawal** wires shrink that leg.
+- **TWR** with wires uses **floored** settlement cash in full NAV; **Activity** settlement cash here is the **unfloored** walk (can differ slightly when implied top-ups apply).
+
+## Example
+
+Opening cash **50k** on the Cash tab, one **wire** deposit **50k** on first trade day, buy **10k** of stock. **Current cash (Cash tab)** still reads **50k** opening. **Settlement cash today** reads **40k** (50k wire − 10k buy). **Value** today ≈ position mark **+ 40k** settlement cash—not **50k** opening pasted on top.
+`,
+    status: 'ready',
+    location: {
+      tab: 'portfolio',
+      view: 'performance',
+      anchor: 'portfolio.performance.activity',
+    },
+    parentId: 'portfolio.performance',
+    order: 1,
+  },
 
   settings: {
     id: 'settings',

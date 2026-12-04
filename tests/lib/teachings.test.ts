@@ -115,6 +115,12 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.performance')?.body).toContain('Use position')
     expect(getGuide('portfolio.performance')?.body).toContain('Closed positions')
     expect(getGuide('portfolio.performance')?.body).toContain('Bulk import')
+    const activityCash = getGuide('portfolio.performance.activity')
+    expect(activityCash?.status).toBe('ready')
+    expect(activityCash?.parentId).toBe('portfolio.performance')
+    expect(listChildGuides('portfolio.performance').map((g) => g.id)).toContain(
+      'portfolio.performance.activity',
+    )
   })
 
   it('exposes a ready contribution-effectiveness guide with a figure', () => {

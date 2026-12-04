@@ -84,9 +84,11 @@ import {
   summarizeExternalWireTotals,
 } from '../../lib/performanceTradeLog'
 import {
+  ACTIVITY_CASH_TAB_VS_VALUE_NOTE,
   cashTabBalanceDisplayAsOf,
   cashTabCurrentCashDisplay,
 } from '../../lib/portfolioCashTab'
+import { derivedSettlementCashToday } from '../../lib/portfolioDerivedCash'
 import type { TradeLogKindFilter } from '../../lib/performancePanelUi'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 import {
@@ -585,6 +587,17 @@ export function PortfolioPerformancePanel({
     if (scopeSymbol) return null
     return cashTabCurrentCashDisplay(portfolio, displayCurrency, usdToChf ?? null)
   }, [scopeSymbol, portfolio, displayCurrency, usdToChf])
+
+  const valueChartSettlementCashToday = useMemo(() => {
+    if (scopeSymbol) return null
+    if (portfolioTrades.length === 0 && bookExternalFlows.length === 0) return null
+    return derivedSettlementCashToday(
+      portfolioTrades,
+      asOfDate,
+      bookExternalFlows,
+      perfCtx,
+    )
+  }, [scopeSymbol, portfolioTrades, asOfDate, bookExternalFlows, perfCtx])
 
   const returnProgressionInput = useMemo(
     () => ({
@@ -1180,6 +1193,12 @@ export function PortfolioPerformancePanel({
         value: fmt(cashTabCurrentCash),
       })
     }
+    if (!scopeSymbol && valueChartSettlementCashToday != null) {
+      rows.push({
+        label: `Settlement cash today (Value chart, ${displayCurrency})`,
+        value: fmt(valueChartSettlementCashToday),
+      })
+    }
     if (!scopeSymbol && bookExternalFlows.length > 0) {
       rows.push({
         label: 'Total deposits',
@@ -1206,6 +1225,7 @@ export function PortfolioPerformancePanel({
     wireTotals.totalDeposits,
     wireTotals.totalWithdrawals,
     cashTabCurrentCash,
+    valueChartSettlementCashToday,
   ])
 
   const holdingRows = useMemo(() => {
@@ -1347,11 +1367,22 @@ export function PortfolioPerformancePanel({
       ) : null}
 
       {scopedTrades.length > 0 || bookExternalFlows.length > 0 ? (
-        <section className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
-            Activity
-          </h4>
+        <section
+          className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5"
+          data-guide-anchor="portfolio.performance.activity"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
+              Activity
+            </h4>
+            {!scopeSymbol && cashTabCurrentCash != null ? (
+              <FeatureGuideButton id="portfolio.performance.activity" />
+            ) : null}
+          </div>
           <CompactStats rows={activityRows} />
+          {!scopeSymbol && cashTabCurrentCash != null ? (
+            <p className="text-[11px] leading-snug text-white/50">{ACTIVITY_CASH_TAB_VS_VALUE_NOTE}</p>
+          ) : null}
         </section>
       ) : null}
 
