@@ -1305,7 +1305,7 @@ When open **equity** shares are marked from cached **price history** instead of 
 
 ### Return progression
 
-Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggle (default **Value**, remembered per book) tracks the scoped book from the first trade through today (equities and options). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
+Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggle (default **Value**, remembered per book) tracks the scoped book from the first trade through today (equities and options). When you have logged **wires** but **no trades yet**, the chart still appears from the first wire date: **Value** follows settlement cash from wires (flat at 0% **TWR** until positions exist). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
 
 ### Chart modes
 

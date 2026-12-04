@@ -165,6 +165,89 @@ function emptyResult(twrMethod: ReturnProgressionTwrMethod): ReturnProgressionRe
   }
 }
 
+function firstWireDateOnOrBefore(
+  flows: readonly PortfolioExternalCashFlow[],
+  asOfDate: string,
+): string | null {
+  let first: string | null = null
+  for (const f of flows) {
+    if (f.flowDate > asOfDate) continue
+    if (!first || f.flowDate < first) first = f.flowDate
+  }
+  return first
+}
+
+/** Chart progression when Performance wires exist but no trades are logged yet. */
+function buildWireOnlyReturnProgression(
+  bookFlows: readonly PortfolioExternalCashFlow[],
+  asOfDate: string,
+  perfCtx: PerfDisplayContext,
+  externalByDate: Map<string, number>,
+): ReturnProgressionResult {
+  const first = firstWireDateOnOrBefore(bookFlows, asOfDate)
+  if (!first) return emptyResult('external')
+
+  const points: ReturnProgressionPoint[] = []
+  let linked = 1
+  let prevFullNav: number | null = null
+  let derivedCash = externalWireNetBeforeDate(bookFlows, first, perfCtx)
+  let runningWireNet = derivedCash
+  const impliedCashTopUps: TwrImpliedCashTopUp[] = []
+
+  let date = first
+  while (date <= asOfDate) {
+    const extCf = externalByDate.get(date) ?? 0
+    runningWireNet += extCf
+    const cashStep = stepDerivedCashWithImplied(derivedCash, [], extCf, perfCtx)
+    derivedCash = cashStep.cash
+    const totalExtCf = extCf + cashStep.impliedCf
+    if (cashStep.impliedCf > 0) {
+      impliedCashTopUps.push({ date, amount: cashStep.impliedCf })
+    }
+
+    const navEod = 0
+    const fullNavEod =
+      Number.isFinite(derivedCash) && derivedCash > -TWR_NAV_DENOM_FLOOR ? derivedCash : null
+
+    let twrPct: number | null = null
+    if (fullNavEod != null) {
+      if (prevFullNav != null) {
+        const denom = prevFullNav + totalExtCf
+        if (canLinkExternalTwr(prevFullNav, fullNavEod, denom)) {
+          const r = (fullNavEod - prevFullNav - totalExtCf) / denom
+          if (Number.isFinite(r) && r > -0.9999 && Math.abs(r) < 5) {
+            linked *= 1 + r
+          }
+        }
+      }
+      twrPct = linked - 1
+      if (fullNavEod > TWR_NAV_DENOM_FLOOR) prevFullNav = fullNavEod
+    }
+
+    points.push({
+      date,
+      positionsNav: navEod,
+      fullNavEod,
+      valueChartNav: fullNavEod,
+      netInvested: runningWireNet,
+      twrPct,
+      totalPnl: null,
+      returnPct: null,
+      mwrCumPct: null,
+    })
+
+    date = addUtcDays(date, 1)
+  }
+
+  return {
+    points,
+    missingHistorySymbols: [],
+    staleHistorySymbols: [],
+    twrMethod: 'external',
+    impliedCashTopUps,
+  }
+}
+
 function canLinkExternalTwr(
   prevFullNav: number,
   fullNavEod: number,
@@ -200,8 +283,12 @@ export function buildFullReturnProgression(
     bookFlows.length > 0 ? 'external' : 'approximate'
   const externalByDate = perfCtx ? externalCfByDate(bookFlows, perfCtx) : new Map<string, number>()
 
-  if (trades.length === 0 || !perfCtx) {
+  if (!perfCtx) {
     return emptyResult(twrMethod)
+  }
+  if (trades.length === 0) {
+    if (bookFlows.length === 0) return emptyResult(twrMethod)
+    return buildWireOnlyReturnProgression(bookFlows, asOfDate, perfCtx, externalByDate)
   }
 
   const liveDay = todayIsoDate()
