@@ -1,4 +1,13 @@
-import type { PortfolioTrade, SavedPortfolio, SavedScenario } from '../types'
+import type {
+  PortfolioExternalCashFlow,
+  PortfolioTrade,
+  SavedPortfolio,
+  SavedScenario,
+} from '../types'
+import {
+  buildExternalWirePeakTimeline,
+  externalWirePeakNetThrough,
+} from './portfolioExternalCash'
 import type { PriceHistoryPoint } from './priceHistory'
 import { cashTabBalanceDisplayAsOf } from './portfolioCashTab'
 import {
@@ -135,7 +144,11 @@ export function buildPeakNetInvestedTimeline(
   trades: PortfolioTrade[],
   asOfDate: string = todayIsoDate(),
   perfCtx?: PerfDisplayContext,
+  externalFlows?: readonly PortfolioExternalCashFlow[],
 ): PeakNetInvestedDayRow[] {
+  if (externalFlows && externalFlows.length > 0 && perfCtx) {
+    return buildExternalWirePeakTimeline(externalFlows, asOfDate, perfCtx)
+  }
   const byDate = capitalTradesByDay(trades, asOfDate)
   const dates = [...byDate.keys()].sort((a, b) => a.localeCompare(b))
   let running = 0
@@ -185,6 +198,7 @@ export function computeCapitalContributionStats(
   trades: PortfolioTrade[],
   asOfDate: string = todayIsoDate(),
   perfCtx?: PerfDisplayContext,
+  externalFlows?: readonly PortfolioExternalCashFlow[],
 ): CapitalContributionStats {
   const byDate = capitalTradesByDay(trades, asOfDate)
   const dates = [...byDate.keys()].sort((a, b) => a.localeCompare(b))
@@ -202,7 +216,14 @@ export function computeCapitalContributionStats(
     running += dayFlow
     peak = Math.max(peak, running)
   }
-  return { currentNet: running, peakNet: peak, grossBuys }
+  const stats = { currentNet: running, peakNet: peak, grossBuys }
+  if (externalFlows && externalFlows.length > 0 && perfCtx) {
+    return {
+      ...stats,
+      peakNet: externalWirePeakNetThrough(externalFlows, asOfDate, perfCtx),
+    }
+  }
+  return stats
 }
 
 type XirrFlow = { date: string; amount: number }

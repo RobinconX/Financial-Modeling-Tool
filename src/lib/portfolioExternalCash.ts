@@ -117,6 +117,80 @@ export function externalCfByDate(
   return byDate
 }
 
+/** Peak cumulative wire net (deposits − withdrawals) through asOf, same basis as chart net invested. */
+export function externalWirePeakNetThrough(
+  flows: readonly PortfolioExternalCashFlow[],
+  asOfDate: string,
+  perfCtx: PerfDisplayContext,
+): number {
+  let running = 0
+  let peak = 0
+  const eligible = flows.filter((f) => f.flowDate <= asOfDate)
+  const byDate = externalCfByDate(eligible, perfCtx)
+  const dates = [...byDate.keys()].sort((a, b) => a.localeCompare(b))
+  for (const date of dates) {
+    running += byDate.get(date) ?? 0
+    peak = Math.max(peak, running)
+  }
+  return peak
+}
+
+function wireFlowEventLabel(flow: PortfolioExternalCashFlow): string {
+  const dir = flow.direction === 'withdrawal' ? 'Withdrawal' : 'Deposit'
+  return flow.note?.trim() ? `${dir} (${flow.note.trim()})` : dir
+}
+
+export type ExternalWirePeakTimelineRow = {
+  date: string
+  events: string
+  flow: number
+  runningTotal: number
+  isPeak: boolean
+}
+
+export function buildExternalWirePeakTimeline(
+  flows: readonly PortfolioExternalCashFlow[],
+  asOfDate: string,
+  perfCtx: PerfDisplayContext,
+): ExternalWirePeakTimelineRow[] {
+  const eligible = flows
+    .filter((f) => f.flowDate <= asOfDate)
+    .sort((a, b) => a.flowDate.localeCompare(b.flowDate) || a.id.localeCompare(b.id))
+  const byDate = new Map<string, PortfolioExternalCashFlow[]>()
+  for (const f of eligible) {
+    const list = byDate.get(f.flowDate) ?? []
+    list.push(f)
+    byDate.set(f.flowDate, list)
+  }
+  const dates = [...byDate.keys()].sort((a, b) => a.localeCompare(b))
+  let running = 0
+  let peak = 0
+  const rows: ExternalWirePeakTimelineRow[] = []
+  for (const date of dates) {
+    const dayFlows = byDate.get(date)!
+    let dayFlow = 0
+    const labels: string[] = []
+    for (const f of dayFlows) {
+      const signed = externalCashSignedInDisplay(f, perfCtx)
+      dayFlow += signed
+      labels.push(wireFlowEventLabel(f))
+    }
+    running += dayFlow
+    peak = Math.max(peak, running)
+    rows.push({
+      date,
+      events: labels.join('; '),
+      flow: dayFlow,
+      runningTotal: running,
+      isPeak: false,
+    })
+  }
+  const peakRows = rows.filter((r) => Math.abs(r.runningTotal - peak) < 1e-6)
+  const markPeak = peakRows[peakRows.length - 1]
+  if (markPeak) markPeak.isPeak = true
+  return rows
+}
+
 export function upsertExternalCashFlow(
   state: PortfolioExternalCashState,
   flow: PortfolioExternalCashFlow,

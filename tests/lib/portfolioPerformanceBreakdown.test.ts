@@ -249,6 +249,7 @@ describe('portfolioPerformanceBreakdown', () => {
         ['FUBO', trades.filter((t) => t.symbol === 'FUBO')],
         ['PLTR', trades.filter((t) => t.symbol === 'PLTR')],
       ]),
+      externalFlows: [],
     }
     expect(
       breakdownTotalMatchesCard(
