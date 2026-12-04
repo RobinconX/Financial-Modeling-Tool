@@ -1252,6 +1252,8 @@ The **Performance** tab is an **executed trade ledger** (equities and **listed o
 
 > **Trade cash flows** (net capital, peak net invested, MWR flows, ledger realized from premiums) use **ECB daily USD/CHF on each trade date** (one batched fetch per visit, cached locally). If Frankfurter is down, cash flows use **live spot** for ~30 minutes before retrying. **Marks** and terminal NAV still use the **live** spot rate. When any trade-date FX fallback applies, an **amber banner** appears above the stats and affected cards show a small **FX** badge.
 
+> When equity **ledger** share counts disagree with **Positions** (common after bulk IBKR import if you did not update **Positions**), a separate **Ledger vs Positions** amber banner appears under the header with per-symbol counts. Chart and **Value** use **Positions** marks; Performance P&L uses the trade log — fix one side manually; the app does not rewrite saved data.
+
 ### Adding trades
 
 - **+ Trade** — choose **Equity** or **Option**; OCC or IB description (e.g. HIMS 16OCT26 25 P), contracts, USD premium, optional **CHF** fee currency, lifecycle **Event** (expire / assign / exercise). On **assign** or **exercise**, **Linked trade** picks the follow-on stock row on this book (same underlying, date within 7 days, shares ≈ contracts × multiplier) or **None** to clear; imports still set **linkedTradeId** on the option row only

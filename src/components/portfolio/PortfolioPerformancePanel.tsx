@@ -91,6 +91,7 @@ import type { TradeLogKindFilter } from '../../lib/performancePanelUi'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 import {
   buildPerformanceMetricBreakdown,
+  equityLedgerPositionMismatchWarnings,
   type PerformanceMetricId,
 } from '../../lib/portfolioPerformanceBreakdown'
 import { PerformanceMetricDrawer } from './PerformanceMetricDrawer'
@@ -98,6 +99,8 @@ import {
   PerformanceFxMetricBadge,
   PerformanceFxWarningsBanner,
 } from './PerformanceFxWarningsBanner'
+import { PerformanceHeldMismatchBanner } from './PerformanceHeldMismatchBanner'
+import { hasPerformanceHeldMismatchWarnings } from '../../lib/performanceHeldMismatchWarnings'
 import {
   hasPerformanceFxWarnings,
   metricUsesTradeDateFx,
@@ -686,6 +689,21 @@ export function PortfolioPerformancePanel({
   }, [metricDetailId, breakdownContext])
 
   const perfFxWarningActive = hasPerformanceFxWarnings(tradeFxWarnings)
+
+  const heldMismatchWarnings = useMemo(
+    () =>
+      equityLedgerPositionMismatchWarnings(
+        portfolio,
+        portfolioTrades,
+        asOfDate,
+        perfCtx,
+      ),
+    [portfolio, portfolioTrades, asOfDate, perfCtx],
+  )
+
+  const perfHeldMismatchActive = hasPerformanceHeldMismatchWarnings(
+    heldMismatchWarnings,
+  )
 
   const openMetric = useCallback((id: PerformanceMetricId) => {
     setMetricDetailId(id)
@@ -1281,6 +1299,10 @@ export function PortfolioPerformancePanel({
         <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
           {tradesError}
         </p>
+      ) : null}
+
+      {perfHeldMismatchActive ? (
+        <PerformanceHeldMismatchBanner warnings={heldMismatchWarnings} />
       ) : null}
 
       {perfFxWarningActive ? (
