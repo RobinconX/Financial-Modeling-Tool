@@ -132,6 +132,16 @@ export function removeExternalCashFlow(
   return { version: 1, flows: state.flows.filter((f) => f.id !== id) }
 }
 
+export function clearWiresForPortfolio(
+  state: PortfolioExternalCashState,
+  portfolioId: string,
+): PortfolioExternalCashState {
+  return {
+    version: EXTERNAL_CASH_STATE_VERSION,
+    flows: state.flows.filter((f) => f.portfolioId !== portfolioId),
+  }
+}
+
 /** Minimal CSV: flowDate, direction, amount, currency (optional), note (optional). */
 export function parseExternalCashCsv(
   text: string,

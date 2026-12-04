@@ -18,5 +18,6 @@ describe('wire UX consolidation', () => {
     expect(body).not.toContain('Wire transfers (TWR)')
     expect(body).toContain('Implied')
     expect(body).toContain('implied top-ups list')
+    expect(body).toContain('Also clear wires')
   })
 })

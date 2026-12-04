@@ -1338,7 +1338,7 @@ When the book has option trades, an **Options P/L** block (amber panel) shows **
 ### Bulk import, export, clear
 
 - **Export** — downloads all trades on the **current book** as JSON (round-trippable with **Import**; includes **currency**). When the book has Performance wires, the file also includes a **wires** array (same shape as below). Implied TWR top-ups are **not** exported.
-- **Clear** — removes every trade on this book after confirm (export first if you need backup)
+- **Clear** — removes every trade on this book after confirm (export first if you need backup). When Performance **wires** exist, the confirm step offers **Also clear wires** (on by default) so you do not leave deposits/withdrawals driving external-flow TWR with no trades; uncheck to keep wires and read the warning
 - **Import** — paste JSON or upload **.json** / **.csv**; preview lists rows (incl. **currency**), valid / invalid counts, book reassignment, and duplicates before you confirm. Import **appends** to the **current book** only. Equity rows **auto-link** to a position when the ticker matches exactly one row (same rules as manual saves); optional **holdingId** in the file is kept when valid on this book. JSON exports may include **wires**; those rows append to the Performance wire log (skip duplicate wire **id** on this book).
 
 **Wires in Performance export JSON** (not Cash-tab deposits):
