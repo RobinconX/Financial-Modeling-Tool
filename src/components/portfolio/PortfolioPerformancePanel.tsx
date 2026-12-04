@@ -37,13 +37,13 @@ import {
 import { equityHistorySymbolsFromTrades } from '../../lib/equityHistorySymbols'
 import {
   buildFullReturnProgression,
+  computeEquitySymbolTimeWeightedReturn,
   twrResultFromProgression,
 } from '../../lib/portfolioReturnProgression'
 import { buildReturnChartOptionMarkers } from '../../lib/returnChartOptionMarkers'
 import {
   computeHoldingCostStats,
   computePortfolioActivityRollup,
-  computeTimeWeightedReturn,
   computeTradeActivity,
   formatHoldingPeriod,
   partitionPerformanceSymbolsByOpen,
@@ -776,17 +776,54 @@ export function PortfolioPerformancePanel({
 
   const twrBySymbol = useMemo(() => {
     const out = new Map<string, TwrResult>()
+    const equitySymbolCount = equityTradesBySymbol.size
+    const progressionBase = {
+      portfolio,
+      scenarios,
+      historiesBySymbol: historyPoints,
+      asOfDate,
+      perfCtx,
+      currentYear,
+    }
+
     for (const sym of summary.symbols.map((s) => s.symbol)) {
-      const trades = tradesBySymbol.get(sym) ?? []
-      const hist = histories[sym]
-      if (!hist?.points?.length) {
-        out.set(sym, { twr: null, status: 'unavailable' })
+      if (scopeSymbol && sym === scopeSymbol) {
+        out.set(sym, snapshotTwr)
         continue
       }
-      out.set(sym, computeTimeWeightedReturn(trades, hist.points, undefined, perfCtx, sym))
+      if (histLoading.has(sym)) {
+        out.set(sym, { twr: null, status: 'unavailable', reason: 'missing price history' })
+        continue
+      }
+      const trades = tradesBySymbol.get(sym) ?? []
+      out.set(
+        sym,
+        computeEquitySymbolTimeWeightedReturn(
+          sym,
+          trades,
+          progressionBase,
+          bookExternalFlows,
+          { equitySymbolCount, performanceScopeSymbol: scopeSymbol },
+        ),
+      )
     }
     return out
-  }, [summary.symbols, tradesBySymbol, histories, perfCtx])
+  }, [
+    summary.symbols,
+    tradesBySymbol,
+    histories,
+    histLoading,
+    perfCtx,
+    scopeSymbol,
+    snapshotTwr,
+    equityTradesBySymbol.size,
+    portfolio,
+    scenarios,
+    historyPoints,
+    asOfDate,
+    currentYear,
+    bookExternalFlows,
+  ])
 
   const activityStats = useMemo((): TradeActivityStats | PortfolioActivityRollup => {
     if (scopeSymbol && summary.symbols.length === 1) {
