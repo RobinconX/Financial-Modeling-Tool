@@ -66,7 +66,7 @@ export function tradeDuplicateKey(
   ].join('|')
 }
 
-function parseCsvLine(line: string): string[] {
+export function parseCsvLine(line: string): string[] {
   const out: string[] = []
   let cur = ''
   let inQuotes = false
