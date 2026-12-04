@@ -10,6 +10,7 @@ import {
   moveScenario,
   newScenario,
   parseCashflowTableSort,
+  isStaleIncomeCostScenarioId,
   scenarioTotals,
   setAmountFromMonthly,
   setAmountFromYearly,
@@ -50,6 +51,25 @@ describe('monthly / yearly conversion', () => {
     const l = setAmountFromYearly(line({ kind: 'income', scenarioId: 's1' }), 24000)
     expect(l.yearlyAmount).toBe(24000)
     expect(l.lastEdited).toBe('yearly')
+  })
+})
+
+describe('isStaleIncomeCostScenarioId', () => {
+  const scenarios: CashflowScenario[] = [
+  { id: 'live', name: 'Base', sortOrder: 0, year: 2026 },
+  ]
+
+  it('is false for empty id', () => {
+    expect(isStaleIncomeCostScenarioId('', scenarios)).toBe(false)
+    expect(isStaleIncomeCostScenarioId(null, scenarios)).toBe(false)
+  })
+
+  it('is false when scenario exists', () => {
+    expect(isStaleIncomeCostScenarioId('live', scenarios)).toBe(false)
+  })
+
+  it('is true when scenario id is orphaned', () => {
+    expect(isStaleIncomeCostScenarioId('deleted-id', scenarios)).toBe(true)
   })
 })
 

@@ -13,6 +13,7 @@ import {
   resolveRunwayDrawOrder,
   runwayIncomeDrawForYear,
 } from '../../lib/runway'
+import { isStaleIncomeCostScenarioId } from '../../lib/incomeCost'
 import { OVERVIEW_CURRENCY } from '../../lib/overview'
 
 /** Controlled number that types freely and commits on blur / Enter. */
@@ -145,10 +146,15 @@ export function RunwayConfig({
             p.startYear,
             incomeCostLines,
           )
+          const staleBudget =
+            p.mode !== 'manual' &&
+            isStaleIncomeCostScenarioId(p.incomeCostScenarioId, incomeCostScenarios)
           return (
+            <div key={`${p.startYear}-${i}`} className="space-y-1">
             <div
-              key={`${p.startYear}-${i}`}
-              className="flex flex-wrap items-end gap-2 rounded-md border border-white/10 px-2 py-2"
+              className={`flex flex-wrap items-end gap-2 rounded-md border px-2 py-2 ${
+                staleBudget ? 'border-amber-500/35 bg-amber-500/[0.04]' : 'border-white/10'
+              }`}
             >
               <label className="space-y-1 text-white/50">
                 <span className="block text-[10px]">From</span>
@@ -196,13 +202,18 @@ export function RunwayConfig({
                 <label className="space-y-1 text-white/50">
                   <span className="block text-[10px]">Budget scenario</span>
                   <select
-                    className="input !w-auto min-w-[9rem] !py-1 !text-xs"
+                    className={`input !w-auto min-w-[9rem] !py-1 !text-xs ${
+                      staleBudget ? 'border-amber-500/45 text-amber-100/90' : ''
+                    }`}
                     value={p.incomeCostScenarioId ?? ''}
                     onChange={(e) =>
                       patchPeriod(i, { incomeCostScenarioId: e.target.value || null })
                     }
                   >
                     <option value="">Select…</option>
+                    {staleBudget && p.incomeCostScenarioId ? (
+                      <option value={p.incomeCostScenarioId}>Missing budget scenario</option>
+                    ) : null}
                     {sortedIc.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name.trim() || s.year}
@@ -274,6 +285,13 @@ export function RunwayConfig({
                   ×
                 </button>
               ) : null}
+            </div>
+            {staleBudget ? (
+              <p className="px-2 text-[10px] text-amber-300/90">
+                Linked budget scenario missing — pick a current scenario or switch this period to
+                manual income. Income and draw resolve to 0 until fixed.
+              </p>
+            ) : null}
             </div>
           )
         })}

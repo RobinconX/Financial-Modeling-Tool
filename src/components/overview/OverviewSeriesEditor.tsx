@@ -7,7 +7,7 @@ import type {
   SavedPortfolio,
   SavingsAccount,
 } from '../../types'
-import { scenarioDisplayName } from '../../lib/incomeCost'
+import { isStaleIncomeCostScenarioId, scenarioDisplayName } from '../../lib/incomeCost'
 import {
   assignOverviewSeriesColors,
   getYearBindings,
@@ -233,7 +233,12 @@ function YearBindingsEditor({
         </p>
       ) : (
         <div className="space-y-1.5">
-          {bindings.map((b, idx) => (
+          {bindings.map((b, idx) => {
+            const staleBudget = isStaleIncomeCostScenarioId(
+              b.incomeCostScenarioId,
+              incomeCostScenarios,
+            )
+            return (
             <div
               key={`bind-${idx}-${b.incomeCostScenarioId}`}
               className="flex flex-wrap items-center gap-2"
@@ -250,7 +255,9 @@ function YearBindingsEditor({
                 }}
               />
               <select
-                className="input min-w-[9rem] flex-1 !py-1 !text-xs"
+                className={`input min-w-[9rem] flex-1 !py-1 !text-xs ${
+                  staleBudget ? 'border-amber-500/45 text-amber-100/90' : ''
+                }`}
                 value={b.incomeCostScenarioId}
                 onChange={(e) => {
                   const id = e.target.value
@@ -266,6 +273,9 @@ function YearBindingsEditor({
                 }}
               >
                 <option value="">Select…</option>
+                {staleBudget ? (
+                  <option value={b.incomeCostScenarioId}>Missing budget scenario</option>
+                ) : null}
                 {incomeCostScenarios.map((c) => (
                   <option key={c.id} value={c.id}>
                     {scenarioDisplayName(c)}
@@ -295,8 +305,15 @@ function YearBindingsEditor({
               >
                 ×
               </button>
+              {staleBudget ? (
+                <span className="w-full text-[10px] text-amber-300/90">
+                  Linked budget scenario missing — re-select a scenario or remove this year row.
+                  Totals use 0 until fixed.
+                </span>
+              ) : null}
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>
@@ -630,6 +647,11 @@ export function OverviewSeriesEditor({
               s.type === 'portfolio' &&
               s.portfolioId &&
               !portfolios.some((p) => p.id === s.portfolioId)
+            const staleBudgetBindings =
+              (s.type === 'manual' || s.type === 'incomeLeftover') &&
+              getYearBindings(s).some((b) =>
+                isStaleIncomeCostScenarioId(b.incomeCostScenarioId, incomeCostScenarios),
+              )
             const isDragOver = dragOverGroupKey === g.key && dragGroupKey !== g.key
             const open = isGroupOpen(g.key)
             const displayName = s.name.trim() || sourceLabel(s.type)
@@ -718,6 +740,9 @@ export function OverviewSeriesEditor({
                         title="Stack color"
                       />
                     )}
+                    {!open && staleBudgetBindings ? (
+                      <span className="text-[10px] text-amber-300/90">Stale budget link</span>
+                    ) : null}
                   </div>
                   {!locked && (
                     <button
