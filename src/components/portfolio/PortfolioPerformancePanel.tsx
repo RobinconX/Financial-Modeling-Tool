@@ -476,6 +476,11 @@ export function PortfolioPerformancePanel({
 
   const asOfDate = todayIsoDate()
 
+  const bookExternalFlows = useMemo(
+    () => externalFlowsForPortfolio(externalCashState, portfolio.id),
+    [externalCashState, portfolio.id],
+  )
+
   const summary = useMemo(
     () =>
       computePortfolioPerformance(
@@ -490,8 +495,14 @@ export function PortfolioPerformancePanel({
   )
 
   const capitalStats = useMemo(
-    () => computeCapitalContributionStats(capitalTrades, asOfDate, perfCtx),
-    [capitalTrades, asOfDate, perfCtx],
+    () =>
+      computeCapitalContributionStats(
+        capitalTrades,
+        asOfDate,
+        perfCtx,
+        bookExternalFlows,
+      ),
+    [capitalTrades, asOfDate, perfCtx, bookExternalFlows],
   )
 
   const cashTabToday = useMemo(
@@ -567,11 +578,6 @@ export function PortfolioPerformancePanel({
     for (const list of equityTradesBySymbol.values()) out.push(...list)
     return out
   }, [equityTradesBySymbol])
-
-  const bookExternalFlows = useMemo(
-    () => externalFlowsForPortfolio(externalCashState, portfolio.id),
-    [externalCashState, portfolio.id],
-  )
 
   const scopedExternalFlows = useMemo(
     () => externalFlowsForPerformanceScope(bookExternalFlows, scopeSymbol),
@@ -674,6 +680,7 @@ export function PortfolioPerformancePanel({
       snapshotTwr,
       snapshotMwr,
       equityTradesBySymbol,
+      externalFlows: bookExternalFlows,
     }),
     [
       capitalTrades,
@@ -693,6 +700,7 @@ export function PortfolioPerformancePanel({
       snapshotTwr,
       snapshotMwr,
       equityTradesBySymbol,
+      bookExternalFlows,
     ],
   )
 

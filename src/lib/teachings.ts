@@ -1296,7 +1296,7 @@ Whole-portfolio **By symbol** lists **open** ledger rows first (status, **TWR**,
 A highlighted card shows **today’s** totals for the current scope:
 
 - **$** — realized + unrealized P&L (display currency)
-- **%** — total P&L ÷ **peak net invested capital** (most of your own money at work at any point; one net step per calendar day from buy cash flows minus sell proceeds)
+- **%** — total P&L ÷ **peak net invested capital** (most of your own money at work at any point). With **wires** logged, peak uses cumulative Performance wires (same as chart **Net invested**); without wires, peak steps daily from buy cash flows minus sell proceeds.
 - **Net capital** subtitle — **current** net contribution (buys minus sell proceeds now)
 - Tap any snapshot or stat **card** for a **detail drawer**: formula, inputs, per-symbol rows (equity vs option), and Chart vs Performance reconciliation on Total P/L and Net capital
 - **TWR** — cumulative **linked** time-weighted return on **open positions only** in scope (equities and options), using the same daily math as the **TWR** return chart. The last chart point matches this card. Shows **n/a** with a short reason when price history cannot cover the window
