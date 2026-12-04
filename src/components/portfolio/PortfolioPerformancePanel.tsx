@@ -76,7 +76,11 @@ import {
 import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 import { PortfolioTradeDrawer } from './PortfolioTradeDrawer'
 import { PortfolioTradeImportModal } from './PortfolioTradeImportModal'
-import { externalFlowsForPortfolio, parseExternalCashCsv } from '../../lib/portfolioExternalCash'
+import {
+  clearWiresForPortfolio,
+  externalFlowsForPortfolio,
+  parseExternalCashCsv,
+} from '../../lib/portfolioExternalCash'
 import {
   buildFilteredPerformanceLogRows,
   type PerformanceLogDrawerKind,
@@ -890,6 +894,7 @@ export function PortfolioPerformancePanel({
   const [draft, setDraft] = useState<PortfolioTrade | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PortfolioTrade | null>(null)
   const [pendingClear, setPendingClear] = useState(false)
+  const [clearWiresWithTrades, setClearWiresWithTrades] = useState(true)
   const [tradeLogOpen, setTradeLogOpen] = useState(false)
   const [tradeLogKindFilter, setTradeLogKindFilter] = useState<TradeLogKindFilter>(
     () => loadPerformanceOptionsUi(portfolio.id).tradeLogKindFilter,
@@ -1332,7 +1337,10 @@ export function PortfolioPerformancePanel({
             <button
               type="button"
               className="btn-ghost !px-2.5 !py-1 !text-xs"
-              onClick={() => setPendingClear(true)}
+              onClick={() => {
+                setClearWiresWithTrades(true)
+                setPendingClear(true)
+              }}
               disabled={portfolioTrades.length === 0}
             >
               Clear
@@ -1972,6 +1980,9 @@ export function PortfolioPerformancePanel({
           onConfirm={() => {
             const next = clearTradesForPortfolio(tradesState, portfolio.id)
             onReplaceTrades(next)
+            if (clearWiresWithTrades && bookExternalFlows.length > 0) {
+              onReplaceExternalCash(clearWiresForPortfolio(externalCashState, portfolio.id))
+            }
             setPendingClear(false)
             setTradeLogOpen(false)
           }}
@@ -1982,6 +1993,29 @@ export function PortfolioPerformancePanel({
             <span className="text-white/85">{portfolio.name}</span>. Export first if you
             want a backup. Positions are unchanged.
           </p>
+          {bookExternalFlows.length > 0 ? (
+            <>
+              <label className="mt-2 flex cursor-pointer items-start gap-2 text-white/80">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={clearWiresWithTrades}
+                  onChange={(e) => setClearWiresWithTrades(e.target.checked)}
+                />
+                <span>
+                  Also clear {bookExternalFlows.length} Performance wire
+                  {bookExternalFlows.length === 1 ? '' : 's'} (deposits / withdrawals for
+                  TWR)
+                </span>
+              </label>
+              {!clearWiresWithTrades ? (
+                <p className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-amber-100/90">
+                  Leftover wires keep this book on external-flow TWR and can show a
+                  cash-only return path with no trades.
+                </p>
+              ) : null}
+            </>
+          ) : null}
         </ConfirmDialog>
       ) : null}
 

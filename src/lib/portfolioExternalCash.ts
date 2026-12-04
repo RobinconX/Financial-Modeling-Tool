@@ -207,6 +207,16 @@ export function removeExternalCashFlow(
   return { version: 1, flows: state.flows.filter((f) => f.id !== id) }
 }
 
+export function clearWiresForPortfolio(
+  state: PortfolioExternalCashState,
+  portfolioId: string,
+): PortfolioExternalCashState {
+  return {
+    version: EXTERNAL_CASH_STATE_VERSION,
+    flows: state.flows.filter((f) => f.portfolioId !== portfolioId),
+  }
+}
+
 function normalizeHeaderKey(raw: string): string {
   return raw.toLowerCase().trim().replace(/[^a-z0-9]/g, '')
 }
