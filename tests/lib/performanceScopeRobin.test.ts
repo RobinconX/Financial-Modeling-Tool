@@ -4,10 +4,6 @@ import {
   computePerformanceP1,
 } from '../../src/lib/performanceComputeBundle'
 import {
-  buildFullReturnProgression,
-  twrResultFromProgression,
-} from '../../src/lib/portfolioReturnProgression'
-import {
   computeCapitalContributionStats,
   computeMoneyWeightedReturn,
   computePortfolioTerminalNav,

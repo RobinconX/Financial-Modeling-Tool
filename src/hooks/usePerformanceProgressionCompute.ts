@@ -141,6 +141,7 @@ export function usePerformanceProgressionCompute(args: PerformanceProgressionCom
       asOfDate: args.asOfDate,
       perfCtx: args.perfCtx,
       currentYear: args.currentYear,
+      positionsOnlyPeak: args.scopeSymbol != null,
     }
   }, [
     args.returnProgressionInput,
@@ -152,6 +153,7 @@ export function usePerformanceProgressionCompute(args: PerformanceProgressionCom
     args.asOfDate,
     args.perfCtx,
     args.currentYear,
+    args.scopeSymbol,
   ])
 
   useEffect(() => {
