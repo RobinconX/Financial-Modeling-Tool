@@ -19,6 +19,7 @@ import type {
 } from './portfolioPerformanceStats'
 import { isCarriedHistoryStale } from './portfolioPerformanceStats'
 import { tradeInstrument, tradeUnderlying, withAutoExpireTrades } from './portfolioTradeLedger'
+import { navForSliceWithMemo } from './returnProgressionNavMemo'
 
 const TWR_NAV_DENOM_FLOOR = 1e-4
 
@@ -62,22 +63,16 @@ function staleCarriedHistorySymbols(
   return [...stale].sort((a, b) => a.localeCompare(b))
 }
 
-function portfolioPositionsNavForSlice(
-  slice: PortfolioTrade[],
+function portfolioPositionsNavForSliceUncached(
+  active: PortfolioTrade[],
   portfolio: SavedPortfolio,
   scenarios: SavedScenario[],
   historiesBySymbol: Record<string, PriceHistoryPoint[]>,
   markDate: string,
   perfCtx: PerfDisplayContext,
-  tradeThroughDate: string = markDate,
-  liveDay: string = todayIsoDate(),
-  markContext: 'progression' | 'snapshot' = 'progression',
+  liveDay: string,
+  markContext: 'progression' | 'snapshot',
 ): { value: number | null; missingSymbols: string[]; staleHistorySymbols: string[] } {
-  if (slice.length === 0) return { value: 0, missingSymbols: [], staleHistorySymbols: [] }
-
-  const active = slice.filter((t) => t.tradeDate <= tradeThroughDate)
-  if (active.length === 0) return { value: 0, missingSymbols: [], staleHistorySymbols: [] }
-
   const summary = computePortfolioPerformance(
     active,
     portfolio,
@@ -114,6 +109,43 @@ function portfolioPositionsNavForSlice(
     }
   }
   return { value: nav, missingSymbols: [], staleHistorySymbols }
+}
+
+function portfolioPositionsNavForSlice(
+  slice: PortfolioTrade[],
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  historiesBySymbol: Record<string, PriceHistoryPoint[]>,
+  markDate: string,
+  perfCtx: PerfDisplayContext,
+  tradeThroughDate: string = markDate,
+  liveDay: string = todayIsoDate(),
+  markContext: 'progression' | 'snapshot' = 'progression',
+): { value: number | null; missingSymbols: string[]; staleHistorySymbols: string[] } {
+  if (slice.length === 0) return { value: 0, missingSymbols: [], staleHistorySymbols: [] }
+
+  return navForSliceWithMemo({
+    slice,
+    portfolio,
+    scenarios,
+    historiesBySymbol,
+    markDate,
+    perfCtx,
+    tradeThroughDate,
+    liveDay,
+    markContext,
+    compute: (active, ctx) =>
+      portfolioPositionsNavForSliceUncached(
+        active,
+        portfolio,
+        scenarios,
+        historiesBySymbol,
+        markDate,
+        perfCtx,
+        liveDay,
+        ctx,
+      ),
+  })
 }
 
 /**
@@ -544,4 +576,170 @@ export function computeEquitySymbolTimeWeightedReturn(
     trades: [...equityTrades],
     externalFlows: attachWires ? bookExternalFlows : [],
   })
+}
+
+type SymbolApproxWalk = {
+  symbol: string
+  sortedTrades: PortfolioTrade[]
+  sliceAccum: PortfolioTrade[]
+  tradeIdx: number
+  firstTrade: string
+  linked: number
+  prevNav: number | null
+  missingHistory: Set<string>
+  staleHistory: Set<string>
+  lastTwrPct: number | null
+}
+
+function twrResultFromSymbolWalk(walk: SymbolApproxWalk): TwrResult {
+  if (walk.sortedTrades.length === 0) {
+    return { twr: null, status: 'na' }
+  }
+  if (walk.lastTwrPct == null) {
+    const missing = [...walk.missingHistory].sort()
+    const reason =
+      missing.length > 0
+        ? `missing history for ${missing.slice(0, 3).join(', ')}`
+        : 'missing marks'
+    return { twr: null, status: 'unavailable', reason }
+  }
+  return { twr: walk.lastTwrPct, status: 'ok' }
+}
+
+/**
+ * One calendar walk for multi-equity per-symbol TWR (no book wires on rows).
+ * Matches `computeEquitySymbolTimeWeightedReturn` when wires are not attached.
+ */
+export function computeEquitySymbolsTimeWeightedReturnBatch(
+  symbols: readonly string[],
+  tradesForSymbol: (sym: string) => readonly PortfolioTrade[],
+  base: Omit<BuildFullReturnProgressionInput, 'trades' | 'externalFlows'>,
+  _options: {
+    performanceScopeSymbol: string | null | undefined
+  },
+): Map<string, TwrResult> {
+  const out = new Map<string, TwrResult>()
+  const { portfolio, scenarios, historiesBySymbol, asOfDate = todayIsoDate(), perfCtx } = base
+  if (!perfCtx) {
+    for (const sym of symbols) out.set(sym, { twr: null, status: 'unavailable', reason: 'missing marks' })
+    return out
+  }
+
+  const liveDay = todayIsoDate()
+  const walks: SymbolApproxWalk[] = []
+  let loopStart: string | null = null
+
+  for (const symbol of symbols) {
+    const equityTrades = tradesForSymbol(symbol).filter(
+      (t) => tradeInstrument(t) !== 'option' && t.symbol === symbol,
+    )
+    if (equityTrades.length === 0) {
+      out.set(symbol, { twr: null, status: 'na' })
+      continue
+    }
+    const sortedTrades = [...equityTrades]
+      .filter((t) => t.tradeDate <= asOfDate)
+      .sort((a, b) => a.tradeDate.localeCompare(b.tradeDate) || a.id.localeCompare(b.id))
+    const firstTrade: string | null = sortedTrades[0]?.tradeDate ?? null
+    if (!firstTrade || firstTrade > asOfDate) {
+      out.set(symbol, { twr: null, status: 'na' })
+      continue
+    }
+    if (!loopStart || firstTrade < loopStart) loopStart = firstTrade
+    walks.push({
+      symbol,
+      sortedTrades,
+      sliceAccum: [],
+      tradeIdx: 0,
+      firstTrade,
+      linked: 1,
+      prevNav: null,
+      missingHistory: new Set(),
+      staleHistory: new Set(),
+      lastTwrPct: null,
+    })
+  }
+
+  if (!loopStart || walks.length === 0) return out
+
+  let date = loopStart
+  while (date <= asOfDate) {
+    for (const walk of walks) {
+      if (date < walk.firstTrade) continue
+
+      const sliceBeforeDay = walk.sliceAccum
+      const dayTrades: PortfolioTrade[] = []
+      while (
+        walk.tradeIdx < walk.sortedTrades.length &&
+        walk.sortedTrades[walk.tradeIdx]!.tradeDate === date
+      ) {
+        const t = walk.sortedTrades[walk.tradeIdx]!
+        walk.sliceAccum.push(t)
+        dayTrades.push(t)
+        walk.tradeIdx++
+      }
+      const slice = walk.sliceAccum
+      if (slice.length === 0) continue
+
+      const hasTradeToday = dayTrades.length > 0
+      const dayFlow = tradeDayNetCashFlow(dayTrades, perfCtx)
+
+      const { value: navEod, missingSymbols, staleHistorySymbols } =
+        portfolioPositionsNavForSlice(
+          slice,
+          portfolio,
+          scenarios,
+          historiesBySymbol,
+          date,
+          perfCtx,
+          date,
+          liveDay,
+        )
+      for (const m of missingSymbols) walk.missingHistory.add(m)
+      for (const s of staleHistorySymbols) walk.staleHistory.add(s)
+
+      let twrPct: number | null = null
+      if (navEod != null) {
+        if (walk.prevNav != null) {
+          const safePrev =
+            Math.abs(walk.prevNav) >= TWR_NAV_DENOM_FLOOR
+              ? walk.prevNav
+              : TWR_NAV_DENOM_FLOOR
+          if (hasTradeToday) {
+            const { value: bmv, missingSymbols: bmvMissing, staleHistorySymbols: bmvStale } =
+              portfolioPositionsNavForSlice(
+                sliceBeforeDay,
+                portfolio,
+                scenarios,
+                historiesBySymbol,
+                date,
+                perfCtx,
+                addUtcDays(date, -1),
+                liveDay,
+              )
+            for (const m of bmvMissing) walk.missingHistory.add(m)
+            for (const s of bmvStale) walk.staleHistory.add(s)
+            if (bmv != null && bmv > TWR_NAV_DENOM_FLOOR) {
+              const r = (navEod - bmv - dayFlow) / bmv
+              if (Number.isFinite(r) && r > -0.9999 && Math.abs(r) < 5) {
+                walk.linked *= 1 + r
+              }
+            }
+          } else if (navEod > TWR_NAV_DENOM_FLOOR) {
+            const r = (navEod - safePrev) / safePrev
+            if (Number.isFinite(r) && r > -0.9999 && Math.abs(r) < 5) walk.linked *= 1 + r
+          }
+        }
+        twrPct = walk.linked - 1
+        walk.prevNav = navEod
+      }
+      walk.lastTwrPct = twrPct
+    }
+    date = addUtcDays(date, 1)
+  }
+
+  for (const walk of walks) {
+    out.set(walk.symbol, twrResultFromSymbolWalk(walk))
+  }
+  return out
 }

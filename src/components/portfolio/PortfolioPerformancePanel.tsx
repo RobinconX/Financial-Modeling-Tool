@@ -38,8 +38,11 @@ import { equityHistorySymbolsFromTrades } from '../../lib/equityHistorySymbols'
 import {
   buildFullReturnProgression,
   computeEquitySymbolTimeWeightedReturn,
+  computeEquitySymbolsTimeWeightedReturnBatch,
+  symbolTwrIncludesBookWires,
   twrResultFromProgression,
 } from '../../lib/portfolioReturnProgression'
+import { runWithReturnProgressionNavMemo } from '../../lib/returnProgressionNavMemo'
 import { buildReturnChartOptionMarkers } from '../../lib/returnChartOptionMarkers'
 import {
   computeHoldingCostStats,
@@ -655,15 +658,107 @@ export function PortfolioPerformancePanel({
     [portfolioTrades, portfolio, scenarios, historyPoints, perfCtx],
   )
 
-  const returnProgression = useMemo(
-    () => buildFullReturnProgression(returnProgressionInput),
-    [returnProgressionInput],
+  const historyPendingKey = useMemo(
+    () => [...histLoading].sort().join('\n'),
+    [histLoading],
   )
 
-  const snapshotTwr = useMemo(
-    () => twrResultFromProgression(returnProgression),
-    [returnProgression],
-  )
+  const { returnProgression, snapshotTwr, twrBySymbol } = useMemo(() => {
+    return runWithReturnProgressionNavMemo(() => {
+      const progression = buildFullReturnProgression(returnProgressionInput)
+      const snapTwr = twrResultFromProgression(progression)
+      const out = new Map<string, TwrResult>()
+      const equitySymbolCount = equityTradesBySymbol.size
+      const progressionBase = {
+        portfolio,
+        scenarios,
+        historiesBySymbol: historyPoints,
+        asOfDate,
+        perfCtx,
+        currentYear,
+      }
+      const batchEquitySymbols: string[] = []
+      const soleEquitySymbol =
+        equitySymbolCount === 1 ? [...equityTradesBySymbol.keys()][0] ?? null : null
+
+      for (const sym of summary.symbols.map((s) => s.symbol)) {
+        if (scopeSymbol && sym === scopeSymbol) {
+          out.set(sym, snapTwr)
+          continue
+        }
+        if (
+          soleEquitySymbol &&
+          sym === soleEquitySymbol &&
+          symbolTwrIncludesBookWires(
+            equitySymbolCount,
+            scopeSymbol,
+            bookExternalFlows.length > 0,
+          )
+        ) {
+          out.set(sym, snapTwr)
+          continue
+        }
+        if (histLoading.has(sym)) {
+          out.set(sym, {
+            twr: null,
+            status: 'unavailable',
+            reason: 'missing price history',
+          })
+          continue
+        }
+        const symTrades = tradesBySymbol.get(sym) ?? []
+        const hasEquity =
+          symTrades.filter((t) => tradeInstrument(t) !== 'option' && t.symbol === sym).length > 0
+        if (!hasEquity) {
+          out.set(sym, { twr: null, status: 'na' })
+          continue
+        }
+        if (equitySymbolCount > 1) {
+          batchEquitySymbols.push(sym)
+          continue
+        }
+        out.set(
+          sym,
+          computeEquitySymbolTimeWeightedReturn(
+            sym,
+            symTrades,
+            progressionBase,
+            bookExternalFlows,
+            { equitySymbolCount, performanceScopeSymbol: scopeSymbol },
+          ),
+        )
+      }
+
+      if (batchEquitySymbols.length > 0) {
+        const batch = computeEquitySymbolsTimeWeightedReturnBatch(
+          batchEquitySymbols,
+          (sym) => tradesBySymbol.get(sym) ?? [],
+          progressionBase,
+          { performanceScopeSymbol: scopeSymbol },
+        )
+        for (const sym of batchEquitySymbols) {
+          out.set(sym, batch.get(sym) ?? { twr: null, status: 'unavailable', reason: 'missing marks' })
+        }
+      }
+
+      return { returnProgression: progression, snapshotTwr: snapTwr, twrBySymbol: out }
+    })
+  }, [
+    returnProgressionInput,
+    summary.symbols,
+    tradesBySymbol,
+    historyPendingKey,
+    perfCtx,
+    scopeSymbol,
+    equityTradesBySymbol,
+    portfolio,
+    scenarios,
+    historyPoints,
+    asOfDate,
+    currentYear,
+    bookExternalFlows,
+    histLoading,
+  ])
 
   const breakdownContext = useMemo(
     () => ({
@@ -774,81 +869,38 @@ export function PortfolioPerformancePanel({
       stale.map(async (symbol) => {
         try {
           const result = await fetchPriceHistoryClient(symbol)
-          if (cancelled) return
           const cached: CachedPriceHistory = {
             ...result,
             fetchedAt: new Date().toISOString(),
           }
           saveCachedPriceHistory(cached)
-          setHistories((prev) => ({ ...prev, [symbol]: cached }))
+          return { symbol, cached }
         } catch {
-          /* keep stale/missing → TWR unavailable */
-        } finally {
-          if (!cancelled) {
-            setHistLoading((prev) => {
-              const s = new Set(prev)
-              s.delete(symbol)
-              return s
-            })
-          }
+          return { symbol, cached: null as CachedPriceHistory | null }
         }
       }),
-    )
+    ).then((rows) => {
+      if (cancelled) return
+      const fetched = rows.filter((r): r is { symbol: string; cached: CachedPriceHistory } =>
+        Boolean(r.cached),
+      )
+      if (fetched.length > 0) {
+        setHistories((prev) => {
+          const merged = { ...prev }
+          for (const { symbol, cached } of fetched) merged[symbol] = cached
+          return merged
+        })
+      }
+      setHistLoading((prev) => {
+        const s = new Set(prev)
+        for (const symbol of stale) s.delete(symbol)
+        return s
+      })
+    })
     return () => {
       cancelled = true
     }
   }, [symbolsForHistory.join(',')])
-
-  const twrBySymbol = useMemo(() => {
-    const out = new Map<string, TwrResult>()
-    const equitySymbolCount = equityTradesBySymbol.size
-    const progressionBase = {
-      portfolio,
-      scenarios,
-      historiesBySymbol: historyPoints,
-      asOfDate,
-      perfCtx,
-      currentYear,
-    }
-
-    for (const sym of summary.symbols.map((s) => s.symbol)) {
-      if (scopeSymbol && sym === scopeSymbol) {
-        out.set(sym, snapshotTwr)
-        continue
-      }
-      if (histLoading.has(sym)) {
-        out.set(sym, { twr: null, status: 'unavailable', reason: 'missing price history' })
-        continue
-      }
-      const trades = tradesBySymbol.get(sym) ?? []
-      out.set(
-        sym,
-        computeEquitySymbolTimeWeightedReturn(
-          sym,
-          trades,
-          progressionBase,
-          bookExternalFlows,
-          { equitySymbolCount, performanceScopeSymbol: scopeSymbol },
-        ),
-      )
-    }
-    return out
-  }, [
-    summary.symbols,
-    tradesBySymbol,
-    histories,
-    histLoading,
-    perfCtx,
-    scopeSymbol,
-    snapshotTwr,
-    equityTradesBySymbol.size,
-    portfolio,
-    scenarios,
-    historyPoints,
-    asOfDate,
-    currentYear,
-    bookExternalFlows,
-  ])
 
   const activityStats = useMemo((): TradeActivityStats | PortfolioActivityRollup => {
     if (scopeSymbol && summary.symbols.length === 1) {
