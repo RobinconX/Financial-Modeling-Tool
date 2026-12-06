@@ -18,6 +18,7 @@ import {
   setCachedPerformanceP1,
 } from '../lib/performanceComputeCache'
 import { runPerformanceP0Async, runPerformanceP1Async } from '../lib/performanceComputeClient'
+import { performanceP0DisplayForKey } from './performanceP0Display'
 import type { ReturnProgressionResult, TwrResult } from '../lib/portfolioPerformanceStats'
 import type {
   CapitalContributionStats,
@@ -71,6 +72,8 @@ export function usePerformanceProgressionCompute(args: PerformanceProgressionCom
     capitalStats: CapitalContributionStats
   } | null>(null)
   const staleP0Ref = useRef(p0Result)
+  const staleP0CacheKeyRef = useRef<string | null>(null)
+  const p0ResultCacheKeyRef = useRef<string | null>(null)
   const [isChartUpdating, setIsChartUpdating] = useState(false)
   const [twrBySymbol, setTwrBySymbol] = useState<Map<string, TwrResult>>(() => new Map())
   const [isTwrColumnUpdating, setIsTwrColumnUpdating] = useState(false)
@@ -170,32 +173,35 @@ export function usePerformanceProgressionCompute(args: PerformanceProgressionCom
         peakPortfolio: cached.peakPortfolio,
         capitalStats: cached.capitalStats,
       }
+      staleP0CacheKeyRef.current = p0CacheKey
+      p0ResultCacheKeyRef.current = p0CacheKey
       return () => {
         cancelled = true
       }
     }
 
     staleP0Ref.current = p0Result ?? staleP0Ref.current
+    if (p0Result != null && p0ResultCacheKeyRef.current != null) {
+      staleP0CacheKeyRef.current = p0ResultCacheKeyRef.current
+    }
     setIsChartUpdating(true)
 
     void runPerformanceP0Async(p0Request).then((result) => {
       if (cancelled) return
       setCachedPerformanceP0(p0CacheKey, result)
-      startTransition(() => {
-        setP0Result({
-          returnProgression: result.returnProgression,
-          snapshotTwr: result.snapshotTwr,
-          peakPortfolio: result.peakPortfolio,
-          capitalStats: result.capitalStats,
-        })
-        setIsChartUpdating(false)
-      })
-      staleP0Ref.current = {
+      const slice = {
         returnProgression: result.returnProgression,
         snapshotTwr: result.snapshotTwr,
         peakPortfolio: result.peakPortfolio,
         capitalStats: result.capitalStats,
       }
+      startTransition(() => {
+        setP0Result(slice)
+        p0ResultCacheKeyRef.current = p0CacheKey
+        setIsChartUpdating(false)
+      })
+      staleP0Ref.current = slice
+      staleP0CacheKeyRef.current = p0CacheKey
     })
 
     return () => {
@@ -283,8 +289,13 @@ export function usePerformanceProgressionCompute(args: PerformanceProgressionCom
     }
   }, [p1CacheKey, p1Request, startTransition])
 
-  const display =
-    isChartUpdating && staleP0Ref.current ? staleP0Ref.current : p0Result ?? staleP0Ref.current
+  const display = performanceP0DisplayForKey(
+    p0CacheKey,
+    p0Result,
+    p0ResultCacheKeyRef.current,
+    staleP0Ref.current,
+    staleP0CacheKeyRef.current,
+  )
 
   return {
     returnProgression: display?.returnProgression ?? EMPTY_PROGRESSION,
