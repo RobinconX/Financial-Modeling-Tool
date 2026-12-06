@@ -398,7 +398,10 @@ export function buildPerformanceMetricBreakdown(
       return {
         metricId,
         title: 'Net capital (current)',
-        formula: 'Cumulative buys + fees − sell proceeds (trade cash flows).',
+        formula:
+          ctx.externalFlows.length > 0
+            ? 'Cumulative buys + fees − sell proceeds (trade cash flows).'
+            : 'Open cost basis on open positions (average-cost ledger). Sells reduce net capital by basis removed, not sale proceeds.',
         inputs: [
           ...baseInputs,
           { label: 'Net capital', value: String(capitalStats.currentNet) },
@@ -424,7 +427,7 @@ export function buildPerformanceMetricBreakdown(
         title: 'Peak net invested capital',
         formula: usesWires
           ? 'Maximum running cumulative Performance wires (deposits − withdrawals) through today, one step per flow date. Same basis as chart Net invested. ECB trade-date FX when loaded.'
-          : 'Maximum running net of buy contributions − sell proceeds through today (one net step per calendar day). Trade cash flows use USD/CHF on each trade date.',
+          : 'Maximum running open cost basis on trade dates (average-cost ledger). Sells step net capital down by cost basis removed, not proceeds. Trade-date USD/CHF when loaded.',
         inputs: [
           ...baseInputs,
           { label: 'Peak', value: String(capitalStats.peakNet) },
