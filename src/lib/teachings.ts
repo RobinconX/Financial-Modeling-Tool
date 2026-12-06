@@ -1298,11 +1298,11 @@ Whole-portfolio **By symbol** lists **open** ledger rows first (status, **TWR**,
 A highlighted card shows **today’s** totals for the current scope:
 
 - **$** — realized + unrealized P&L (display currency)
-- **%** — total P&L ÷ **peak net invested capital** (most of your own money at work at any point). With **wires** logged, peak uses cumulative Performance wires (same as chart **Net invested**); without wires, peak tracks the most open **cost basis** you had at work (sells reduce by basis removed, not sale proceeds).
-- **Net capital** subtitle — without wires, **current** open cost basis on positions still open; with wires logged, trade cash net (buys minus sell proceeds) for this line
+- **%** — on **whole portfolio**, total P&L ÷ **peak net invested capital** (most of your own money at work at any point). With **wires** logged, peak uses cumulative Performance wires (same as chart **Net invested**); without wires, peak tracks the most open **cost basis** you had at work (sells reduce by basis removed, not sale proceeds). On **one stock** scope, **%** uses **current** net capital for that symbol (matches the subtitle); peak and current net in Activity/Position stats are also for that scope only — not the whole book.
+- **Net capital** subtitle — without wires, **current** open cost basis on positions still open in scope; with wires logged, trade cash net (buys minus sell proceeds) for this line on **whole portfolio** only (wires are not split per ticker)
 - Tap any snapshot or stat **card** for a **detail drawer**: formula, inputs, per-symbol rows (equity vs option), and Chart vs Performance reconciliation on Total P/L and Net capital
 - **TWR** — cumulative **linked** time-weighted return on **open positions only** in scope (equities and options), using the same daily math as the **TWR** return chart. The last chart point matches this card. Shows **n/a** with a short reason when price history cannot cover the window
-- **MWR (annualized)** — money-weighted return (**XIRR**) from all **trade cash flows** in scope, including **options**, plus ending **mark-to-market** when positions are still open. Same **n/a** pattern when IRR cannot be solved
+- **MWR (annualized)** — money-weighted return (**XIRR**) from all **trade cash flows** in scope, including **options**, plus ending **mark-to-market** for open positions in scope. On **whole portfolio**, terminal value includes **Cash-tab** cash today; on **one stock** scope it is **position MTM only** (book cash is excluded so IRR is not inflated). Same **n/a** pattern when IRR cannot be solved
 - **Gross buys** — cumulative buy notionals (secondary line; includes rebuys funded from sales)
 
 When open **equity** shares are marked from cached **price history** instead of a live quote, the card lists the symbol and history close date. **Options** use live option quotes, manual marks, or intrinsic value from the underlying — daily history is never fetched for OCC symbols.

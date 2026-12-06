@@ -584,10 +584,11 @@ export function PortfolioPerformancePanel({
     [portfolio, scenarios, asOfDate, displayCurrency, usdToChf, currentYear],
   )
 
-  const terminalNav = useMemo(
-    () => computePortfolioTerminalNav(summary, cashTabToday.amount),
-    [summary, cashTabToday.amount],
-  )
+  const terminalNav = useMemo(() => {
+    const positionsNav = computePortfolioTerminalNav(summary, 0)
+    if (scopeSymbol) return positionsNav
+    return computePortfolioTerminalNav(summary, cashTabToday.amount)
+  }, [summary, cashTabToday.amount, scopeSymbol])
 
   const tradesBySymbol = useMemo(() => {
     const m = new Map<string, PortfolioTrade[]>()
@@ -729,11 +730,11 @@ export function PortfolioPerformancePanel({
   })
 
   const snapshotReturnPct = useMemo(() => {
-    if (capitalStats.peakNet > 0 && Number.isFinite(summary.totalPnl)) {
-      return summary.totalPnl / capitalStats.peakNet
-    }
+    if (!Number.isFinite(summary.totalPnl)) return null
+    const denom = scopeSymbol ? capitalStats.currentNet : capitalStats.peakNet
+    if (denom > 0) return summary.totalPnl / denom
     return null
-  }, [capitalStats.peakNet, summary.totalPnl])
+  }, [scopeSymbol, capitalStats.peakNet, capitalStats.currentNet, summary.totalPnl])
 
   const breakdownContext = useMemo(
     () => ({

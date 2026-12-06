@@ -71,7 +71,7 @@ export function computePerformanceP0(req: PerformanceP0Request): PerformanceP0Re
       [...req.capitalTrades],
       req.asOfDate,
       req.perfCtx,
-      req.bookExternalFlows,
+      req.returnProgressionInput.externalFlows,
     )
     return { returnProgression, snapshotTwr, peakPortfolio, capitalStats }
   })
