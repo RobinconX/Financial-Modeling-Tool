@@ -12,6 +12,7 @@ import type {
 import {
   convertAmountToDisplay,
   quoteToDisplayCurrency,
+  usdToChfForProgressionMark,
   usdToChfForTradeFlow,
   type PerfDisplayContext,
 } from './portfolioTradeFx'
@@ -758,7 +759,7 @@ export function computePortfolioPerformance(
   const spotFx = perfCtx?.usdToChf ?? null
   const progressionFx =
     markContext === 'progression' && perfCtx
-      ? usdToChfForTradeFlow(asOfDate, perfCtx)
+      ? usdToChfForProgressionMark(asOfDate, perfCtx)
       : spotFx
 
   const bySymbol = new Map<string, PortfolioTrade[]>()

@@ -34,6 +34,8 @@ export type PerformanceP0Request = {
   asOfDate: string
   perfCtx: PerfDisplayContext
   currentYear: number
+  /** Single-ticker scope: peak portfolio value excludes Cash-tab cash. */
+  positionsOnlyPeak?: boolean
 }
 
 export type PerformanceP0Result = {
@@ -66,6 +68,7 @@ export function computePerformanceP0(req: PerformanceP0Request): PerformanceP0Re
       req.asOfDate,
       req.perfCtx,
       req.currentYear,
+      { includeCashTab: !req.positionsOnlyPeak },
     )
     const capitalStats = computeCapitalContributionStats(
       [...req.capitalTrades],
