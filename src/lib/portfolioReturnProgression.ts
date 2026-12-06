@@ -18,7 +18,12 @@ import type {
   TwrResult,
 } from './portfolioPerformanceStats'
 import { isCarriedHistoryStale } from './portfolioPerformanceStats'
-import { tradeInstrument, tradeUnderlying, withAutoExpireTrades } from './portfolioTradeLedger'
+import {
+  portfolioOpenCostBasisAt,
+  tradeInstrument,
+  tradeUnderlying,
+  withAutoExpireTrades,
+} from './portfolioTradeLedger'
 
 const TWR_NAV_DENOM_FLOOR = 1e-4
 
@@ -321,7 +326,6 @@ export function buildFullReturnProgression(
       ? externalWireNetBeforeDate(bookFlows, firstTrade, perfCtx)
       : 0
   let derivedCash = wireNetBeforeFirstTrade
-  let runningTradeNet = 0
   let runningWireNet = wireNetBeforeFirstTrade
   const impliedCashTopUps: TwrImpliedCashTopUp[] = []
   let date = firstTrade
@@ -357,7 +361,6 @@ export function buildFullReturnProgression(
 
     const hasTradeToday = dayTrades.length > 0
     const dayFlow = tradeDayNetCashFlow(dayTrades, perfCtx)
-    if (hasTradeToday) runningTradeNet += dayFlow
     const extCf = externalByDate.get(date) ?? 0
     runningWireNet += extCf
     const cashStep = stepDerivedCashWithImplied(derivedCash, dayTrades, extCf, perfCtx)
@@ -435,7 +438,9 @@ export function buildFullReturnProgression(
     }
 
     const chartNetInvested =
-      twrMethod === 'external' ? runningWireNet : runningTradeNet
+      twrMethod === 'external'
+        ? runningWireNet
+        : portfolioOpenCostBasisAt(slice, date, perfCtx)
 
     let valuePositionsNav = navEod
     if (date === liveDay && navEod != null) {

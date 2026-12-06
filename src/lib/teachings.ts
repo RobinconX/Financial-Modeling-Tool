@@ -1296,8 +1296,8 @@ Whole-portfolio **By symbol** lists **open** ledger rows first (status, **TWR**,
 A highlighted card shows **today’s** totals for the current scope:
 
 - **$** — realized + unrealized P&L (display currency)
-- **%** — total P&L ÷ **peak net invested capital** (most of your own money at work at any point). With **wires** logged, peak uses cumulative Performance wires (same as chart **Net invested**); without wires, peak steps daily from buy cash flows minus sell proceeds.
-- **Net capital** subtitle — **current** net contribution (buys minus sell proceeds now)
+- **%** — total P&L ÷ **peak net invested capital** (most of your own money at work at any point). With **wires** logged, peak uses cumulative Performance wires (same as chart **Net invested**); without wires, peak tracks the most open **cost basis** you had at work (sells reduce by basis removed, not sale proceeds).
+- **Net capital** subtitle — without wires, **current** open cost basis on positions still open; with wires logged, trade cash net (buys minus sell proceeds) for this line
 - Tap any snapshot or stat **card** for a **detail drawer**: formula, inputs, per-symbol rows (equity vs option), and Chart vs Performance reconciliation on Total P/L and Net capital
 - **TWR** — cumulative **linked** time-weighted return on **open positions only** in scope (equities and options), using the same daily math as the **TWR** return chart. The last chart point matches this card. Shows **n/a** with a short reason when price history cannot cover the window
 - **MWR (annualized)** — money-weighted return (**XIRR**) from all **trade cash flows** in scope, including **options**, plus ending **mark-to-market** when positions are still open. Same **n/a** pattern when IRR cannot be solved
@@ -1323,7 +1323,7 @@ Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggl
 
 With **wires** logged, **Net invested** = cumulative external wires (deposits minus withdrawals) in display currency — same ledger as the Trade log wire rows, stepped on each flow date (**ECB trade-date FX** when loaded). It is **not** buy notionals minus sell proceeds.
 
-With **no** wires (approximate TWR), **Net invested** still uses cumulative **trade net capital** (legacy overlay) so the chart stays usable until you log wires.
+With **no** wires (approximate TWR), **Net invested** follows **open cost basis** on your positions (average-cost ledger). Buys add basis; sells reduce it only by the **cost basis removed**, not the cash you received — so a profitable sale does not drag net invested below zero. Log **wires** when you want true external deposits and withdrawals instead of inferring flows from trades.
 
 Tooltip rows use **Portfolio value**, **TWR (cumulative)**, **Net invested**, and **Return** (money returned = portfolio value − net invested). In **Value** mode, **Return** also shows **(Return ÷ Net invested)** as a percent when net invested is large enough to be meaningful. When implied settlement-cash top-ups exist for TWR, a short footnote points to the implied top-ups list.
 
