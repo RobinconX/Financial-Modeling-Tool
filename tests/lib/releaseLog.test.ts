@@ -10,8 +10,9 @@ describe('releaseLog', () => {
   it('lists merged-PR history newest-first', () => {
     const entries = listReleaseLogEntries()
     expect(entries.length).toBe(37)
-    expect(entries[0]?.pending).toBe(true)
+    expect(entries[0]?.pending).toBeUndefined()
     expect(entries[0]?.headline).toMatch(/Trade log filters|scoped Performance|CHF TWR/i)
+    expect(entries[0]?.prodSha).toBe('9b7948726c50b6e97798c72ca2d4802b99cd24d8')
     expect(entries[1]?.pending).toBeUndefined()
     expect(entries[1]?.headline).toMatch(/Faster Performance TWR|Positions trade apply/i)
     expect(entries[1]?.prodSha).toBe('cf7e64bb57eea1f8f03344447ceae737e2c6d82b')
