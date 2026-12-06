@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { performance } from 'perf_hooks'
 import type { PortfolioExternalCashFlow, PortfolioTrade } from '../../src/types'
 import type { PerfDisplayContext } from '../../src/lib/portfolioTradeFx'
 import { newPortfolio } from '../../src/lib/portfolio'
