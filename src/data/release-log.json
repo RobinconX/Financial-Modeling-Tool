@@ -1,7 +1,7 @@
 [
   {
     "releasedAt": "2026-12-06",
-    "prodSha": "pending",
+    "prodSha": "cf7e64bb57eea1f8f03344447ceae737e2c6d82b",
     "headline": "Faster Performance TWR, net invested & Positions trade apply",
     "notes": [
       "Performance **return progression** and per-symbol **TWR** run in a Web Worker with session cache; the chart and symbol table stay responsive with an **Updating…** overlay while history loads.",
@@ -11,8 +11,7 @@
       "**Projection pack** import picks sensible defaults when a file mixes projection and comparison saves; Overview / Runway flag **stale Budget** scenario links; surplus preview handles a missing linked scenario.",
       "**Positions → Log trade** opens on Positions (not Performance) with **Apply to portfolio** — updates opening cash, **shares held**, and planned actions; oversell is blocked; uncheck to log only; delete reverts a prior apply.",
       "Trade drawer on Positions no longer wipes **Shares** / **Price** while you type (stable quote maps passed from the parent)."
-    ],
-    "pending": true
+    ]
   },
   {
     "releasedAt": "2026-11-29",
