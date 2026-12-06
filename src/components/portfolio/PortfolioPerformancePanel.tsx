@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type {
   DisplayCurrency,
   PortfolioContributionsState,
@@ -35,14 +43,7 @@ import {
   tradesMatchingPerformanceScope,
 } from '../../lib/portfolioOptionsPerformance'
 import { equityHistorySymbolsFromTrades } from '../../lib/equityHistorySymbols'
-import {
-  buildFullReturnProgression,
-  computeEquitySymbolTimeWeightedReturn,
-  computeEquitySymbolsTimeWeightedReturnBatch,
-  symbolTwrIncludesBookWires,
-  twrResultFromProgression,
-} from '../../lib/portfolioReturnProgression'
-import { runWithReturnProgressionNavMemo } from '../../lib/returnProgressionNavMemo'
+import { usePerformanceProgressionCompute } from '../../hooks/usePerformanceProgressionCompute'
 import { buildReturnChartOptionMarkers } from '../../lib/returnChartOptionMarkers'
 import {
   computeHoldingCostStats,
@@ -55,9 +56,7 @@ import {
   type TradeActivityStats,
 } from '../../lib/portfolioPerformanceStats'
 import {
-  computeCapitalContributionStats,
   computeMoneyWeightedReturn,
-  computePeakPortfolioValue,
   computePortfolioTerminalNav,
   mwrReasonLabel,
   twrReasonLabel,
@@ -481,6 +480,9 @@ export function PortfolioPerformancePanel({
     [displayCurrency, usdToChf, quoteCurrencyBySymbol, usdToChfByTradeDate, tradeFxWarnings],
   )
 
+  const deferredPerfCtx = useDeferredValue(perfCtx)
+  const perfFxRecomputePending = perfCtx !== deferredPerfCtx
+
   const asOfDate = todayIsoDate()
 
   const bookExternalFlows = useMemo(
@@ -501,17 +503,6 @@ export function PortfolioPerformancePanel({
     [scopedTrades, portfolio, scenarios, historyPoints, perfCtx, asOfDate],
   )
 
-  const capitalStats = useMemo(
-    () =>
-      computeCapitalContributionStats(
-        capitalTrades,
-        asOfDate,
-        perfCtx,
-        bookExternalFlows,
-      ),
-    [capitalTrades, asOfDate, perfCtx, bookExternalFlows],
-  )
-
   const cashTabToday = useMemo(
     () =>
       cashTabBalanceDisplayAsOf(
@@ -529,35 +520,6 @@ export function PortfolioPerformancePanel({
     () => computePortfolioTerminalNav(summary, cashTabToday.amount),
     [summary, cashTabToday.amount],
   )
-
-  const peakPortfolio = useMemo(
-    () =>
-      computePeakPortfolioValue(
-        capitalTrades,
-        portfolio,
-        scenarios,
-        historyPoints,
-        asOfDate,
-        perfCtx,
-        currentYear,
-      ),
-    [
-      capitalTrades,
-      portfolio,
-      scenarios,
-      historyPoints,
-      asOfDate,
-      perfCtx,
-      currentYear,
-    ],
-  )
-
-  const snapshotReturnPct = useMemo(() => {
-    if (capitalStats.peakNet > 0 && Number.isFinite(summary.totalPnl)) {
-      return summary.totalPnl / capitalStats.peakNet
-    }
-    return null
-  }, [capitalStats.peakNet, summary.totalPnl])
 
   const tradesBySymbol = useMemo(() => {
     const m = new Map<string, PortfolioTrade[]>()
@@ -663,102 +625,47 @@ export function PortfolioPerformancePanel({
     [histLoading],
   )
 
-  const { returnProgression, snapshotTwr, twrBySymbol } = useMemo(() => {
-    return runWithReturnProgressionNavMemo(() => {
-      const progression = buildFullReturnProgression(returnProgressionInput)
-      const snapTwr = twrResultFromProgression(progression)
-      const out = new Map<string, TwrResult>()
-      const equitySymbolCount = equityTradesBySymbol.size
-      const progressionBase = {
-        portfolio,
-        scenarios,
-        historiesBySymbol: historyPoints,
-        asOfDate,
-        perfCtx,
-        currentYear,
-      }
-      const batchEquitySymbols: string[] = []
-      const soleEquitySymbol =
-        equitySymbolCount === 1 ? [...equityTradesBySymbol.keys()][0] ?? null : null
+  const summarySymbolIds = useMemo(
+    () => summary.symbols.map((s) => s.symbol),
+    [summary.symbols],
+  )
 
-      for (const sym of summary.symbols.map((s) => s.symbol)) {
-        if (scopeSymbol && sym === scopeSymbol) {
-          out.set(sym, snapTwr)
-          continue
-        }
-        if (
-          soleEquitySymbol &&
-          sym === soleEquitySymbol &&
-          symbolTwrIncludesBookWires(
-            equitySymbolCount,
-            scopeSymbol,
-            bookExternalFlows.length > 0,
-          )
-        ) {
-          out.set(sym, snapTwr)
-          continue
-        }
-        if (histLoading.has(sym)) {
-          out.set(sym, {
-            twr: null,
-            status: 'unavailable',
-            reason: 'missing price history',
-          })
-          continue
-        }
-        const symTrades = tradesBySymbol.get(sym) ?? []
-        const hasEquity =
-          symTrades.filter((t) => tradeInstrument(t) !== 'option' && t.symbol === sym).length > 0
-        if (!hasEquity) {
-          out.set(sym, { twr: null, status: 'na' })
-          continue
-        }
-        if (equitySymbolCount > 1) {
-          batchEquitySymbols.push(sym)
-          continue
-        }
-        out.set(
-          sym,
-          computeEquitySymbolTimeWeightedReturn(
-            sym,
-            symTrades,
-            progressionBase,
-            bookExternalFlows,
-            { equitySymbolCount, performanceScopeSymbol: scopeSymbol },
-          ),
-        )
-      }
+  const histPendingSymbols = useMemo(() => [...histLoading], [histLoading])
 
-      if (batchEquitySymbols.length > 0) {
-        const batch = computeEquitySymbolsTimeWeightedReturnBatch(
-          batchEquitySymbols,
-          (sym) => tradesBySymbol.get(sym) ?? [],
-          progressionBase,
-          { performanceScopeSymbol: scopeSymbol },
-        )
-        for (const sym of batchEquitySymbols) {
-          out.set(sym, batch.get(sym) ?? { twr: null, status: 'unavailable', reason: 'missing marks' })
-        }
-      }
-
-      return { returnProgression: progression, snapshotTwr: snapTwr, twrBySymbol: out }
-    })
-  }, [
-    returnProgressionInput,
-    summary.symbols,
-    tradesBySymbol,
-    historyPendingKey,
-    perfCtx,
-    scopeSymbol,
-    equityTradesBySymbol,
+  const {
+    returnProgression,
+    snapshotTwr,
+    peakPortfolio,
+    capitalStats,
+    twrBySymbol,
+    isChartUpdating,
+    isTwrColumnUpdating,
+  } = usePerformanceProgressionCompute({
     portfolio,
     scenarios,
+    progressionTrades,
+    capitalTrades,
+    returnProgressionInput,
+    scopedExternalFlows,
+    bookExternalFlows,
     historyPoints,
     asOfDate,
+    perfCtx: deferredPerfCtx,
     currentYear,
-    bookExternalFlows,
-    histLoading,
-  ])
+    scopeSymbol,
+    summarySymbols: summarySymbolIds,
+    tradesBySymbol,
+    equitySymbolCount: equityTradesBySymbol.size,
+    historyPendingKey,
+    histPendingSymbols,
+  })
+
+  const snapshotReturnPct = useMemo(() => {
+    if (capitalStats.peakNet > 0 && Number.isFinite(summary.totalPnl)) {
+      return summary.totalPnl / capitalStats.peakNet
+    }
+    return null
+  }, [capitalStats.peakNet, summary.totalPnl])
 
   const breakdownContext = useMemo(
     () => ({
@@ -1035,7 +942,9 @@ export function PortfolioPerformancePanel({
       totalOpenMarketValue,
     )
     const twr = twrBySymbol.get(s.symbol)
-    const loading = histLoading.has(s.symbol)
+    const loading =
+      histLoading.has(s.symbol) ||
+      (isTwrColumnUpdating && !twrBySymbol.has(s.symbol) && !histLoading.has(s.symbol))
     return (
       <tr key={s.symbol} className="border-t border-white/5">
         <td className="px-2 py-2 font-medium text-white">{s.symbol}</td>
@@ -1468,7 +1377,7 @@ export function PortfolioPerformancePanel({
       ) : null}
 
       {returnProgression.points.length > 0 ? (
-        <section className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
+        <section className="relative rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
           <PortfolioReturnChart
             points={returnProgression.points}
             trades={equityTradesForChart}
@@ -1480,6 +1389,16 @@ export function PortfolioPerformancePanel({
             onModeChange={setReturnChartMode}
             impliedCashTopUpCount={returnProgression.impliedCashTopUps?.length ?? 0}
           />
+          {isChartUpdating || perfFxRecomputePending ? (
+            <div
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/35"
+              aria-live="polite"
+            >
+              <span className="rounded-md border border-white/15 bg-black/70 px-3 py-1.5 text-xs font-medium text-white/90">
+                Updating…
+              </span>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
