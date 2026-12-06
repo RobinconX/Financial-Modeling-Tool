@@ -135,8 +135,6 @@ type Props = {
   usdToChf?: number | null
   onSaveTrade: (trade: PortfolioTrade) => boolean
   onDeleteTrade: (tradeId: string) => boolean
-  logTradeSeed?: { symbol: string; holdingId?: string } | null
-  onClearLogTradeSeed?: () => void
   onFocusHolding?: (holdingId: string) => void
   onReplaceTrades: (next: PortfolioTradesState) => boolean
   externalCashState: PortfolioExternalCashState
@@ -338,8 +336,6 @@ export function PortfolioPerformancePanel({
   usdToChf = null,
   onSaveTrade,
   onDeleteTrade,
-  logTradeSeed,
-  onClearLogTradeSeed,
   onFocusHolding,
   onReplaceTrades,
   externalCashState,
@@ -1187,18 +1183,6 @@ export function PortfolioPerformancePanel({
       setTradeLogOpen(true)
     }
   }
-
-  useEffect(() => {
-    if (!logTradeSeed?.symbol) return
-    setDraft(
-      newPortfolioTrade(portfolio.id, {
-        symbol: logTradeSeed.symbol,
-        holdingId: logTradeSeed.holdingId,
-      }),
-    )
-    setDrawerOpen(true)
-    onClearLogTradeSeed?.()
-  }, [logTradeSeed, onClearLogTradeSeed, portfolio.id])
 
   const openEdit = (trade: PortfolioTrade) => {
     setLogDrawerKind(trade.instrument === 'option' ? 'option' : 'equity')

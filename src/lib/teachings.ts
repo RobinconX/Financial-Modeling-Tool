@@ -1250,16 +1250,18 @@ Same early-vs-late story both times; at the **lower** rate the early contributio
       'Log executed equity and option trades by date and premium for the selected portfolio book. Average-cost realized and unrealized P&L (short options vs premium received); bulk JSON/CSV import with IB descriptions.',
     body: `## How it works
 
-The **Performance** tab is an **executed trade ledger** (equities and **listed options**). It does not change **Positions** counts or **Chart** planned actions. Each trade stores **USD** or **CHF** for **price** (premium) and optional **feesCurrency** for commissions. Options use **contracts** in the **shares** field with multiplier **100**. Short opens (sell with no position) are options-only. P&L converts into the portfolio **display currency** using the live USD/CHF rate.
+The **Performance** tab is an **executed trade ledger** (equities and **listed options**). Each trade stores **USD** or **CHF** for **price** (premium) and optional **feesCurrency** for commissions. Options use **contracts** in the **shares** field with multiplier **100**. Short opens (sell with no position) are options-only. P&L converts into the portfolio **display currency** using the live USD/CHF rate.
+
+> **Apply to portfolio** (equity trades only, checked by default in the trade drawer): also updates **opening cash**, **shares held** on the linked position row, and trims matching **planned actions** in the trade year. Uncheck to log only — same as bulk **import**. Option rows and imports never apply automatically. **Sell** cannot exceed **shares held** on the row. Several equity rows on one ticker → pick the row before saving. **Edit** / **Delete** reverts a prior apply before changing the ledger.
 
 > **Trade cash flows** (net capital, peak net invested, MWR flows, ledger realized from premiums) use **ECB daily USD/CHF on each trade date** (one batched fetch per visit, cached locally). If Frankfurter is down, cash flows use **live spot** for ~30 minutes before retrying. **Marks** and terminal NAV still use the **live** spot rate. When any trade-date FX fallback applies, an **amber banner** appears above the stats and affected cards show a small **FX** badge.
 
-> When equity **ledger** share counts disagree with **Positions** (common after bulk IBKR import if you did not update **Positions**), a separate **Ledger vs Positions** amber banner appears under the header with per-symbol counts. Chart and **Value** use **Positions** marks; Performance P&L uses the trade log — fix one side manually; the app does not rewrite saved data.
+> When equity **ledger** share counts disagree with **Positions** (common after **import** with **Apply to portfolio** off, or legacy rows), a **Ledger vs Positions** amber banner lists per-symbol counts. Chart and **Value** use **Positions** marks; Performance P&L uses the trade log — align with **Apply to portfolio** on new equity trades or edit **Positions** manually.
 
 ### Adding trades
 
 - **+ Trade** — choose **Equity** or **Option**; OCC or IB description (e.g. HIMS 16OCT26 25 P), contracts, USD premium, optional **CHF** fee currency, lifecycle **Event** (expire / assign / exercise). On **assign** or **exercise**, **Linked trade** picks the follow-on stock row on this book (same underlying, date within 7 days, shares ≈ contracts × multiplier) or **None** to clear; imports still set **linkedTradeId** on the option row only
-- **Positions** → expand a stock row → **Log trade** (same drawer, prefilled symbol)
+- **Positions** → expand a stock row → **Log trade** — opens the trade drawer on **Positions** (prefilled symbol); does not switch to **Performance**
 - When the symbol matches an equity row on this book (not an option), **Use position** fills **shares** from **Positions** and **price** from the current mark (quote, manual, or history). On save, the trade **auto-links** to the position when the ticker matches **exactly one** equity row (ambiguous or option rows stay unlinked)
 
 > Equities: uppercase tickers. Options: OCC symbol or parsed IB description.
