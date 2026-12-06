@@ -1,15 +1,14 @@
 [
   {
     "releasedAt": "2026-12-06",
-    "prodSha": "pending",
+    "prodSha": "9b7948726c50b6e97798c72ca2d4802b99cd24d8",
     "headline": "Trade log filters, scoped Performance drill-down & CHF TWR marks",
     "notes": [
       "Trade log **All | Equities | Options | Wires** filters live in the section header — change the filter while the log stays collapsed; the **(count)** follows the active filter.",
       "Single-symbol Performance scope fixes metric leakage: **snapshot return** uses total P&L ÷ that symbol’s current net capital; **MWR** omits Cash-tab cash from the NAV path; drill-down no longer shows stale whole-book P0 numbers.",
       "**Peak portfolio value** on a scoped symbol tracks position size only (not book Cash-tab cash); whole-portfolio peak is unchanged.",
       "CHF display: return progression marks use **ECB USD/CHF on or before each day** (Frankfurter prefetch), so scoped losing positions stay negative in TWR/MWR when you toggle **CHF**."
-    ],
-    "pending": true
+    ]
   },
   {
     "releasedAt": "2026-12-06",
