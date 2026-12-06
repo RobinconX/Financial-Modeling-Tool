@@ -11,6 +11,10 @@ export function cashTabCurrentCashDisplay(
   return openingCashDisplay(portfolio, displayCurrency, usdToChf)
 }
 
+/** Short Activity note — Cash tab opening vs Value chart settlement cash (plain text for UI). */
+export const ACTIVITY_CASH_TAB_VS_VALUE_NOTE =
+  'Two cash figures on purpose. Current cash (Cash tab) is the opening row (same as the Cash tab). Settlement cash (Value chart) is wires plus trade buy/sell flows through today—the cash inside Value on each day. Log a wire on the Trade log when opening cash should move Value on a date.'
+
 export const CASH_TAB_SOURCE_LABEL =
   'Cash tab — `cashAtYear` (deposits + buy/sell actions on Positions)'
 

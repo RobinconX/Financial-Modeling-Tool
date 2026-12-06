@@ -66,7 +66,7 @@ export function tradeDuplicateKey(
   ].join('|')
 }
 
-function parseCsvLine(line: string): string[] {
+export function parseCsvLine(line: string): string[] {
   const out: string[] = []
   let cur = ''
   let inQuotes = false
@@ -210,6 +210,7 @@ export function prepareTradeRowForBook(
     trade = applyEquityTradeHoldingLink(trade, portfolio, scenarios)
     if (before && !trade.holdingId && !strippedHoldingLink) strippedHoldingLink = true
   }
+  trade = { ...trade, applyToPortfolio: false, applyActionTrims: undefined }
   return { trade, reassignedBook, strippedHoldingLink }
 }
 

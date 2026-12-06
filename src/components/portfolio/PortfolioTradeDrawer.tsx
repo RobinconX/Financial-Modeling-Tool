@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type {
   DisplayCurrency,
   PortfolioExternalCashFlow,
@@ -27,6 +34,7 @@ import {
   applyEquityTradeHoldingLink,
   defaultTradeCurrencyForSymbol,
   equityHoldingForTradePrefill,
+  equityHoldingsForTradeSymbol,
   holdingEquityTradeSymbol,
   normalizePortfolioTrade,
   positionPrefillFromHolding,
@@ -95,9 +103,25 @@ export function PortfolioTradeDrawer({
   const [wireCurrency, setWireCurrency] = useState<DisplayCurrency>('USD')
   const [wireDate, setWireDate] = useState(todayIsoDate())
   const [wireNote, setWireNote] = useState('')
+  const [applyToPortfolio, setApplyToPortfolio] = useState(true)
+  /** Avoid re-seeding local form state when parent passes new object refs (portfolio, draft). */
+  const tradeFormSeedKeyRef = useRef<string | null>(null)
+  const wireFormSeedKeyRef = useRef<string | null>(null)
+  const applyPortfolioSeedRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      tradeFormSeedKeyRef.current = null
+      wireFormSeedKeyRef.current = null
+      applyPortfolioSeedRef.current = null
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open || logKind !== 'wire' || !flowDraft) return
+    const seedKey = flowDraft.id
+    if (wireFormSeedKeyRef.current === seedKey) return
+    wireFormSeedKeyRef.current = seedKey
     setWireDate(flowDraft.flowDate)
     setWireDirection(flowDraft.direction)
     setWireAmount(
@@ -110,6 +134,9 @@ export function PortfolioTradeDrawer({
 
   useEffect(() => {
     if (!open || !draft || logKind === 'wire') return
+    const seedKey = `${logKind}:${draft.id}`
+    if (tradeFormSeedKeyRef.current === seedKey) return
+    tradeFormSeedKeyRef.current = seedKey
     const byId = draft.holdingId
       ? equityHoldingForTradePrefill(portfolio, scenarios, {
           holdingId: draft.holdingId,
@@ -135,6 +162,17 @@ export function PortfolioTradeDrawer({
     setLinkedTradeId(draft.linkedTradeId ?? '')
     setError(null)
   }, [open, draft, portfolio, scenarios, quoteCurrencyBySymbol, logKind])
+
+  useEffect(() => {
+    if (!open || logKind === 'wire') {
+      if (!open) applyPortfolioSeedRef.current = null
+      return
+    }
+    const seedKey = `${logKind}:${draft?.id ?? ''}`
+    if (applyPortfolioSeedRef.current === seedKey) return
+    applyPortfolioSeedRef.current = seedKey
+    setApplyToPortfolio(true)
+  }, [open, logKind, draft?.id])
 
   useEffect(() => {
     if (logKind === 'equity') setInstrument('equity')
@@ -202,6 +240,12 @@ export function PortfolioTradeDrawer({
     if (linkedEquityCandidates.some((t) => t.id === linkedTradeId)) return
     setLinkedTradeId('')
   }, [open, instrument, event, linkedTradeId, linkedEquityCandidates])
+
+  const symbolHoldings = useMemo(() => {
+    const sym = symbol.trim().toUpperCase()
+    if (!sym) return []
+    return equityHoldingsForTradeSymbol(portfolio, scenarios, sym)
+  }, [portfolio, scenarios, symbol])
 
   const matchedHolding = useMemo(
     () =>
@@ -322,7 +366,19 @@ export function PortfolioTradeDrawer({
       return
     }
     const linked = applyEquityTradeHoldingLink(normalized, portfolio, scenarios)
-    const ok = onSave(linked)
+    const wantsApply =
+      instrument === 'equity' &&
+      event === 'trade' &&
+      applyToPortfolio
+    if (wantsApply && symbolHoldings.length > 1 && !linked.holdingId) {
+      setError('Several positions match this ticker — pick which row to update.')
+      return
+    }
+    const withApply: PortfolioTrade = {
+      ...linked,
+      applyToPortfolio: wantsApply,
+    }
+    const ok = onSave(withApply)
     if (ok) onClose()
   }
 
@@ -519,6 +575,30 @@ export function PortfolioTradeDrawer({
               autoComplete="off"
               required
             />
+            {applyToPortfolio &&
+            instrument === 'equity' &&
+            symbolHoldings.length > 1 ? (
+              <div className="mt-2">
+                <FieldLabel>Position row</FieldLabel>
+                <select
+                  className="input !py-1.5 !text-xs"
+                  value={holdingId ?? ''}
+                  onChange={(e) =>
+                    setHoldingId(e.target.value.trim() || undefined)
+                  }
+                  required={applyToPortfolio}
+                  data-testid="trade-drawer-holding-pick"
+                >
+                  <option value="">Choose holding…</option>
+                  {symbolHoldings.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {(h.label ?? h.symbol).trim() || h.symbol} ·{' '}
+                      {h.sharesHeld.toLocaleString()} sh
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             {matchedHolding && matchedTicker ? (
               <button
                 type="button"
@@ -551,6 +631,7 @@ export function PortfolioTradeDrawer({
                 <button
                   key={s}
                   type="button"
+                  data-testid={`trade-drawer-side-${s}`}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize ${
                     side === s
                       ? s === 'buy'
@@ -657,6 +738,25 @@ export function PortfolioTradeDrawer({
               maxLength={500}
             />
           </div>
+
+          {instrument === 'equity' && event === 'trade' ? (
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5 text-xs text-white/75">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={applyToPortfolio}
+                onChange={(e) => setApplyToPortfolio(e.target.checked)}
+                data-testid="trade-drawer-apply-portfolio"
+              />
+              <span>
+                <span className="font-semibold text-white">Apply to portfolio</span>
+                <span className="mt-0.5 block text-white/45">
+                  Update opening cash, shares held, and planned actions for the trade year.
+                  Off = log only (Performance ledger).
+                </span>
+              </span>
+            </label>
+          ) : null}
 
           </>
           ) : null}

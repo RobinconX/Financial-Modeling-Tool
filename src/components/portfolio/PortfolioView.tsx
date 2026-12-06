@@ -56,6 +56,13 @@ import {
 } from '../../lib/portfolioFocus'
 import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 import { useGuideTeleport } from '../guides/useGuideTeleport'
+import { PortfolioTradeDrawer } from './PortfolioTradeDrawer'
+import { newPortfolioTrade, tradesForPortfolio } from '../../lib/portfolioTrades'
+import {
+  planPortfolioTradeDelete,
+  planPortfolioTradeSave,
+} from '../../lib/portfolioTradeOrchestration'
+import type { PerformanceLogDrawerKind } from '../../lib/performanceTradeLog'
 
 const CURRENCY_KEY = 'grok-lab-portfolio-currency'
 const PANEL_KEY = 'grok-lab-portfolio-panel'
@@ -209,8 +216,8 @@ export function PortfolioView({
   portfolioActualsMode,
   portfolioTrades,
   portfolioTradesError,
-  onSaveTrade,
-  onDeleteTrade,
+  onSaveTrade: _onSaveTrade,
+  onDeleteTrade: _onDeleteTrade,
   onReplaceTrades,
   portfolioExternalCash,
   onSaveExternalCashFlow,
@@ -302,6 +309,13 @@ export function PortfolioView({
     symbol: string
     holdingId?: string
   } | null>(null)
+  const [positionsTradeOpen, setPositionsTradeOpen] = useState(false)
+  const [positionsTradeDraft, setPositionsTradeDraft] = useState<PortfolioTrade | null>(
+    null,
+  )
+  const [positionsLogDrawerKind, setPositionsLogDrawerKind] =
+    useState<PerformanceLogDrawerKind>('equity')
+  const [tradeApplyError, setTradeApplyError] = useState<string | null>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
   const manageRef = useRef<HTMLDivElement>(null)
   const renameRef = useRef<HTMLInputElement>(null)
@@ -525,6 +539,136 @@ export function PortfolioView({
 
   const selectedForCash =
     portfoliosForCash.find((p) => p.id === selectedId) ?? selected
+
+  const portfolioForTradeApply = useMemo(() => {
+    if (!selected) return null
+    const cashDeposits = selectedForCash?.deposits ?? selected.deposits
+    return { ...selected, deposits: cashDeposits }
+  }, [selected, selectedForCash?.deposits])
+
+  const bookTradesForSelected = useMemo(
+    () => (selected ? tradesForPortfolio(portfolioTrades, selected.id) : []),
+    [portfolioTrades, selected],
+  )
+
+  const persistPortfolioTradePlan = useCallback(
+    (plan: { trades: PortfolioTradesState; portfolio: SavedPortfolio }) => {
+      if (!selected) return false
+      if (!onReplaceTrades(plan.trades)) return false
+      const p = plan.portfolio
+      if (portfolioCashMode === 'shared') {
+        if (
+          !onSharedCashPatch({
+            deposits: p.deposits,
+            perpetualYearlyDeposit: p.perpetualYearlyDeposit,
+          })
+        ) {
+          return false
+        }
+        return updatePortfolio(selected.id, {
+          holdings: p.holdings,
+          actions: p.actions,
+        })
+      }
+      return updatePortfolio(selected.id, {
+        holdings: p.holdings,
+        actions: p.actions,
+        deposits: p.deposits,
+      })
+    },
+    [
+      selected,
+      onReplaceTrades,
+      portfolioCashMode,
+      onSharedCashPatch,
+      updatePortfolio,
+    ],
+  )
+
+  const handleSaveTradeWithSync = useCallback(
+    (trade: PortfolioTrade) => {
+      if (!selected || !portfolioForTradeApply) return false
+      const planned = planPortfolioTradeSave(
+        portfolioTrades,
+        portfolioForTradeApply,
+        scenarios,
+        trade,
+        usdToChf,
+      )
+      if (!planned.ok) {
+        setTradeApplyError(planned.error)
+        return false
+      }
+      setTradeApplyError(null)
+      return persistPortfolioTradePlan(planned)
+    },
+    [
+      selected,
+      portfolioForTradeApply,
+      portfolioTrades,
+      scenarios,
+      usdToChf,
+      persistPortfolioTradePlan,
+    ],
+  )
+
+  const handleDeleteTradeWithSync = useCallback(
+    (tradeId: string) => {
+      if (!selected || !portfolioForTradeApply) return false
+      const planned = planPortfolioTradeDelete(
+        portfolioTrades,
+        portfolioForTradeApply,
+        tradeId,
+        usdToChf,
+      )
+      if (!planned) return false
+      setTradeApplyError(null)
+      if (!onReplaceTrades(planned.trades)) return false
+      const p = planned.portfolio
+      if (portfolioCashMode === 'shared') {
+        if (
+          !onSharedCashPatch({
+            deposits: p.deposits,
+            perpetualYearlyDeposit: p.perpetualYearlyDeposit,
+          })
+        ) {
+          return false
+        }
+        return updatePortfolio(selected.id, {
+          holdings: p.holdings,
+          actions: p.actions,
+        })
+      }
+      return updatePortfolio(selected.id, {
+        holdings: p.holdings,
+        actions: p.actions,
+        deposits: p.deposits,
+      })
+    },
+    [
+      selected,
+      portfolioForTradeApply,
+      portfolioTrades,
+      usdToChf,
+      onReplaceTrades,
+      portfolioCashMode,
+      onSharedCashPatch,
+      updatePortfolio,
+    ],
+  )
+
+  useEffect(() => {
+    if (!logTradeSeed?.symbol || !selected) return
+    setPositionsLogDrawerKind('equity')
+    setPositionsTradeDraft(
+      newPortfolioTrade(selected.id, {
+        symbol: logTradeSeed.symbol,
+        holdingId: logTradeSeed.holdingId,
+      }),
+    )
+    setPositionsTradeOpen(true)
+    setLogTradeSeed(null)
+  }, [logTradeSeed, selected])
 
   const actualsForSelected =
     selected && portfolioActualsMode === 'perPortfolio'
@@ -1297,15 +1441,13 @@ export function PortfolioView({
                 usdToChf={usdToChf}
                 contributions={contributionsForSelected}
                 currentYear={currentYear}
-                onSaveTrade={onSaveTrade}
-                onDeleteTrade={onDeleteTrade}
+                onSaveTrade={handleSaveTradeWithSync}
+                onDeleteTrade={handleDeleteTradeWithSync}
                 onReplaceTrades={onReplaceTrades}
                 externalCashState={portfolioExternalCash}
                 onSaveExternalFlow={onSaveExternalCashFlow}
                 onDeleteExternalFlow={onDeleteExternalCashFlow}
                 onReplaceExternalCash={onReplaceExternalCash}
-                logTradeSeed={logTradeSeed}
-                onClearLogTradeSeed={() => setLogTradeSeed(null)}
                 onFocusHolding={(holdingId) => {
                   setPanel('positions')
                   setEditorFocus({ panel: 'positions', holdingId })
@@ -1354,7 +1496,6 @@ export function PortfolioView({
                 }
                 onLogTrade={(symbol, holdingId) => {
                   setLogTradeSeed({ symbol, holdingId })
-                  setPanel('performance')
                 }}
                 focusGrowthRate={
                   editorFocus?.panel === 'growth' && editorFocus.focus === 'growth-rate'
@@ -1362,6 +1503,31 @@ export function PortfolioView({
               />
             )}
         </div>
+
+      {selected && positionsTradeOpen ? (
+        <PortfolioTradeDrawer
+          open={positionsTradeOpen}
+          draft={positionsTradeDraft}
+          flowDraft={null}
+          logKind={positionsLogDrawerKind}
+          onLogKindChange={setPositionsLogDrawerKind}
+          portfolio={selected}
+          scenarios={scenarios}
+          bookTrades={bookTradesForSelected}
+          onClose={() => {
+            setPositionsTradeOpen(false)
+            setPositionsTradeDraft(null)
+          }}
+          onSave={handleSaveTradeWithSync}
+          onSaveFlow={() => false}
+        />
+      ) : null}
+
+      {tradeApplyError ? (
+        <p className="fixed bottom-4 left-1/2 z-[60] max-w-md -translate-x-1/2 rounded-lg border border-red-500/40 bg-[#1a1010] px-4 py-2 text-xs text-red-200 shadow-lg">
+          {tradeApplyError}
+        </p>
+      ) : null}
 
       {pendingDelete ? (
         <ConfirmDialog

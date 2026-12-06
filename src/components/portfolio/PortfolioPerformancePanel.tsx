@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type {
   DisplayCurrency,
   PortfolioContributionsState,
@@ -35,15 +43,11 @@ import {
   tradesMatchingPerformanceScope,
 } from '../../lib/portfolioOptionsPerformance'
 import { equityHistorySymbolsFromTrades } from '../../lib/equityHistorySymbols'
-import {
-  buildFullReturnProgression,
-  twrResultFromProgression,
-} from '../../lib/portfolioReturnProgression'
+import { usePerformanceProgressionCompute } from '../../hooks/usePerformanceProgressionCompute'
 import { buildReturnChartOptionMarkers } from '../../lib/returnChartOptionMarkers'
 import {
   computeHoldingCostStats,
   computePortfolioActivityRollup,
-  computeTimeWeightedReturn,
   computeTradeActivity,
   formatHoldingPeriod,
   partitionPerformanceSymbolsByOpen,
@@ -52,9 +56,7 @@ import {
   type TradeActivityStats,
 } from '../../lib/portfolioPerformanceStats'
 import {
-  computeCapitalContributionStats,
   computeMoneyWeightedReturn,
-  computePeakPortfolioValue,
   computePortfolioTerminalNav,
   mwrReasonLabel,
   twrReasonLabel,
@@ -76,20 +78,28 @@ import {
 import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 import { PortfolioTradeDrawer } from './PortfolioTradeDrawer'
 import { PortfolioTradeImportModal } from './PortfolioTradeImportModal'
-import { externalFlowsForPortfolio, parseExternalCashCsv } from '../../lib/portfolioExternalCash'
+import {
+  clearWiresForPortfolio,
+  externalFlowsForPortfolio,
+  parseExternalCashCsv,
+} from '../../lib/portfolioExternalCash'
 import {
   buildFilteredPerformanceLogRows,
   type PerformanceLogDrawerKind,
+  externalFlowsForPerformanceScope,
   summarizeExternalWireTotals,
 } from '../../lib/performanceTradeLog'
 import {
+  ACTIVITY_CASH_TAB_VS_VALUE_NOTE,
   cashTabBalanceDisplayAsOf,
   cashTabCurrentCashDisplay,
 } from '../../lib/portfolioCashTab'
+import { derivedSettlementCashToday } from '../../lib/portfolioDerivedCash'
 import type { TradeLogKindFilter } from '../../lib/performancePanelUi'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 import {
   buildPerformanceMetricBreakdown,
+  equityLedgerPositionMismatchWarnings,
   type PerformanceMetricId,
 } from '../../lib/portfolioPerformanceBreakdown'
 import { PerformanceMetricDrawer } from './PerformanceMetricDrawer'
@@ -97,6 +107,8 @@ import {
   PerformanceFxMetricBadge,
   PerformanceFxWarningsBanner,
 } from './PerformanceFxWarningsBanner'
+import { PerformanceHeldMismatchBanner } from './PerformanceHeldMismatchBanner'
+import { hasPerformanceHeldMismatchWarnings } from '../../lib/performanceHeldMismatchWarnings'
 import {
   hasPerformanceFxWarnings,
   metricUsesTradeDateFx,
@@ -122,8 +134,6 @@ type Props = {
   usdToChf?: number | null
   onSaveTrade: (trade: PortfolioTrade) => boolean
   onDeleteTrade: (tradeId: string) => boolean
-  logTradeSeed?: { symbol: string; holdingId?: string } | null
-  onClearLogTradeSeed?: () => void
   onFocusHolding?: (holdingId: string) => void
   onReplaceTrades: (next: PortfolioTradesState) => boolean
   externalCashState: PortfolioExternalCashState
@@ -325,8 +335,6 @@ export function PortfolioPerformancePanel({
   usdToChf = null,
   onSaveTrade,
   onDeleteTrade,
-  logTradeSeed,
-  onClearLogTradeSeed,
   onFocusHolding,
   onReplaceTrades,
   externalCashState,
@@ -468,7 +476,15 @@ export function PortfolioPerformancePanel({
     [displayCurrency, usdToChf, quoteCurrencyBySymbol, usdToChfByTradeDate, tradeFxWarnings],
   )
 
+  const deferredPerfCtx = useDeferredValue(perfCtx)
+  const perfFxRecomputePending = perfCtx !== deferredPerfCtx
+
   const asOfDate = todayIsoDate()
+
+  const bookExternalFlows = useMemo(
+    () => externalFlowsForPortfolio(externalCashState, portfolio.id),
+    [externalCashState, portfolio.id],
+  )
 
   const summary = useMemo(
     () =>
@@ -481,11 +497,6 @@ export function PortfolioPerformancePanel({
         perfCtx,
       ),
     [scopedTrades, portfolio, scenarios, historyPoints, perfCtx, asOfDate],
-  )
-
-  const capitalStats = useMemo(
-    () => computeCapitalContributionStats(capitalTrades, asOfDate, perfCtx),
-    [capitalTrades, asOfDate, perfCtx],
   )
 
   const cashTabToday = useMemo(
@@ -505,35 +516,6 @@ export function PortfolioPerformancePanel({
     () => computePortfolioTerminalNav(summary, cashTabToday.amount),
     [summary, cashTabToday.amount],
   )
-
-  const peakPortfolio = useMemo(
-    () =>
-      computePeakPortfolioValue(
-        capitalTrades,
-        portfolio,
-        scenarios,
-        historyPoints,
-        asOfDate,
-        perfCtx,
-        currentYear,
-      ),
-    [
-      capitalTrades,
-      portfolio,
-      scenarios,
-      historyPoints,
-      asOfDate,
-      perfCtx,
-      currentYear,
-    ],
-  )
-
-  const snapshotReturnPct = useMemo(() => {
-    if (capitalStats.peakNet > 0 && Number.isFinite(summary.totalPnl)) {
-      return summary.totalPnl / capitalStats.peakNet
-    }
-    return null
-  }, [capitalStats.peakNet, summary.totalPnl])
 
   const tradesBySymbol = useMemo(() => {
     const m = new Map<string, PortfolioTrade[]>()
@@ -562,20 +544,31 @@ export function PortfolioPerformancePanel({
     return out
   }, [equityTradesBySymbol])
 
-  const bookExternalFlows = useMemo(
-    () => externalFlowsForPortfolio(externalCashState, portfolio.id),
-    [externalCashState, portfolio.id],
+  const scopedExternalFlows = useMemo(
+    () => externalFlowsForPerformanceScope(bookExternalFlows, scopeSymbol),
+    [bookExternalFlows, scopeSymbol],
   )
 
   const wireTotals = useMemo(
-    () => summarizeExternalWireTotals(bookExternalFlows, perfCtx),
-    [bookExternalFlows, perfCtx],
+    () => summarizeExternalWireTotals(scopedExternalFlows, perfCtx),
+    [scopedExternalFlows, perfCtx],
   )
 
   const cashTabCurrentCash = useMemo(() => {
     if (scopeSymbol) return null
     return cashTabCurrentCashDisplay(portfolio, displayCurrency, usdToChf ?? null)
   }, [scopeSymbol, portfolio, displayCurrency, usdToChf])
+
+  const valueChartSettlementCashToday = useMemo(() => {
+    if (scopeSymbol) return null
+    if (portfolioTrades.length === 0 && bookExternalFlows.length === 0) return null
+    return derivedSettlementCashToday(
+      portfolioTrades,
+      asOfDate,
+      bookExternalFlows,
+      perfCtx,
+    )
+  }, [scopeSymbol, portfolioTrades, asOfDate, bookExternalFlows, perfCtx])
 
   const returnProgressionInput = useMemo(
     () => ({
@@ -586,7 +579,7 @@ export function PortfolioPerformancePanel({
       asOfDate,
       perfCtx,
       currentYear,
-      externalFlows: bookExternalFlows,
+      externalFlows: scopedExternalFlows,
     }),
     [
       progressionTrades,
@@ -596,7 +589,7 @@ export function PortfolioPerformancePanel({
       asOfDate,
       perfCtx,
       currentYear,
-      bookExternalFlows,
+      scopedExternalFlows,
     ],
   )
 
@@ -623,15 +616,52 @@ export function PortfolioPerformancePanel({
     [portfolioTrades, portfolio, scenarios, historyPoints, perfCtx],
   )
 
-  const returnProgression = useMemo(
-    () => buildFullReturnProgression(returnProgressionInput),
-    [returnProgressionInput],
+  const historyPendingKey = useMemo(
+    () => [...histLoading].sort().join('\n'),
+    [histLoading],
   )
 
-  const snapshotTwr = useMemo(
-    () => twrResultFromProgression(returnProgression),
-    [returnProgression],
+  const summarySymbolIds = useMemo(
+    () => summary.symbols.map((s) => s.symbol),
+    [summary.symbols],
   )
+
+  const histPendingSymbols = useMemo(() => [...histLoading], [histLoading])
+
+  const {
+    returnProgression,
+    snapshotTwr,
+    peakPortfolio,
+    capitalStats,
+    twrBySymbol,
+    isChartUpdating,
+    isTwrColumnUpdating,
+  } = usePerformanceProgressionCompute({
+    portfolio,
+    scenarios,
+    progressionTrades,
+    capitalTrades,
+    returnProgressionInput,
+    scopedExternalFlows,
+    bookExternalFlows,
+    historyPoints,
+    asOfDate,
+    perfCtx: deferredPerfCtx,
+    currentYear,
+    scopeSymbol,
+    summarySymbols: summarySymbolIds,
+    tradesBySymbol,
+    equitySymbolCount: equityTradesBySymbol.size,
+    historyPendingKey,
+    histPendingSymbols,
+  })
+
+  const snapshotReturnPct = useMemo(() => {
+    if (capitalStats.peakNet > 0 && Number.isFinite(summary.totalPnl)) {
+      return summary.totalPnl / capitalStats.peakNet
+    }
+    return null
+  }, [capitalStats.peakNet, summary.totalPnl])
 
   const breakdownContext = useMemo(
     () => ({
@@ -652,6 +682,7 @@ export function PortfolioPerformancePanel({
       snapshotTwr,
       snapshotMwr,
       equityTradesBySymbol,
+      externalFlows: bookExternalFlows,
     }),
     [
       capitalTrades,
@@ -671,6 +702,7 @@ export function PortfolioPerformancePanel({
       snapshotTwr,
       snapshotMwr,
       equityTradesBySymbol,
+      bookExternalFlows,
     ],
   )
 
@@ -680,6 +712,21 @@ export function PortfolioPerformancePanel({
   }, [metricDetailId, breakdownContext])
 
   const perfFxWarningActive = hasPerformanceFxWarnings(tradeFxWarnings)
+
+  const heldMismatchWarnings = useMemo(
+    () =>
+      equityLedgerPositionMismatchWarnings(
+        portfolio,
+        portfolioTrades,
+        asOfDate,
+        perfCtx,
+      ),
+    [portfolio, portfolioTrades, asOfDate, perfCtx],
+  )
+
+  const perfHeldMismatchActive = hasPerformanceHeldMismatchWarnings(
+    heldMismatchWarnings,
+  )
 
   const openMetric = useCallback((id: PerformanceMetricId) => {
     setMetricDetailId(id)
@@ -725,44 +772,38 @@ export function PortfolioPerformancePanel({
       stale.map(async (symbol) => {
         try {
           const result = await fetchPriceHistoryClient(symbol)
-          if (cancelled) return
           const cached: CachedPriceHistory = {
             ...result,
             fetchedAt: new Date().toISOString(),
           }
           saveCachedPriceHistory(cached)
-          setHistories((prev) => ({ ...prev, [symbol]: cached }))
+          return { symbol, cached }
         } catch {
-          /* keep stale/missing → TWR unavailable */
-        } finally {
-          if (!cancelled) {
-            setHistLoading((prev) => {
-              const s = new Set(prev)
-              s.delete(symbol)
-              return s
-            })
-          }
+          return { symbol, cached: null as CachedPriceHistory | null }
         }
       }),
-    )
+    ).then((rows) => {
+      if (cancelled) return
+      const fetched = rows.filter((r): r is { symbol: string; cached: CachedPriceHistory } =>
+        Boolean(r.cached),
+      )
+      if (fetched.length > 0) {
+        setHistories((prev) => {
+          const merged = { ...prev }
+          for (const { symbol, cached } of fetched) merged[symbol] = cached
+          return merged
+        })
+      }
+      setHistLoading((prev) => {
+        const s = new Set(prev)
+        for (const symbol of stale) s.delete(symbol)
+        return s
+      })
+    })
     return () => {
       cancelled = true
     }
   }, [symbolsForHistory.join(',')])
-
-  const twrBySymbol = useMemo(() => {
-    const out = new Map<string, TwrResult>()
-    for (const sym of summary.symbols.map((s) => s.symbol)) {
-      const trades = tradesBySymbol.get(sym) ?? []
-      const hist = histories[sym]
-      if (!hist?.points?.length) {
-        out.set(sym, { twr: null, status: 'unavailable' })
-        continue
-      }
-      out.set(sym, computeTimeWeightedReturn(trades, hist.points, undefined, perfCtx, sym))
-    }
-    return out
-  }, [summary.symbols, tradesBySymbol, histories, perfCtx])
 
   const activityStats = useMemo((): TradeActivityStats | PortfolioActivityRollup => {
     if (scopeSymbol && summary.symbols.length === 1) {
@@ -808,6 +849,7 @@ export function PortfolioPerformancePanel({
   const [draft, setDraft] = useState<PortfolioTrade | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PortfolioTrade | null>(null)
   const [pendingClear, setPendingClear] = useState(false)
+  const [clearWiresWithTrades, setClearWiresWithTrades] = useState(true)
   const [tradeLogOpen, setTradeLogOpen] = useState(false)
   const [tradeLogKindFilter, setTradeLogKindFilter] = useState<TradeLogKindFilter>(
     () => loadPerformanceOptionsUi(portfolio.id).tradeLogKindFilter,
@@ -850,8 +892,8 @@ export function PortfolioPerformancePanel({
   )
 
   const performanceLogHasWireNote = useMemo(
-    () => bookExternalFlows.some((f) => f.note?.trim()),
-    [bookExternalFlows],
+    () => scopedExternalFlows.some((f) => f.note?.trim()),
+    [scopedExternalFlows],
   )
 
   useEffect(() => {
@@ -896,7 +938,9 @@ export function PortfolioPerformancePanel({
       totalOpenMarketValue,
     )
     const twr = twrBySymbol.get(s.symbol)
-    const loading = histLoading.has(s.symbol)
+    const loading =
+      histLoading.has(s.symbol) ||
+      (isTwrColumnUpdating && !twrBySymbol.has(s.symbol) && !histLoading.has(s.symbol))
     return (
       <tr key={s.symbol} className="border-t border-white/5">
         <td className="px-2 py-2 font-medium text-white">{s.symbol}</td>
@@ -1049,18 +1093,6 @@ export function PortfolioPerformancePanel({
     }
   }
 
-  useEffect(() => {
-    if (!logTradeSeed?.symbol) return
-    setDraft(
-      newPortfolioTrade(portfolio.id, {
-        symbol: logTradeSeed.symbol,
-        holdingId: logTradeSeed.holdingId,
-      }),
-    )
-    setDrawerOpen(true)
-    onClearLogTradeSeed?.()
-  }, [logTradeSeed, onClearLogTradeSeed, portfolio.id])
-
   const openEdit = (trade: PortfolioTrade) => {
     setLogDrawerKind(trade.instrument === 'option' ? 'option' : 'equity')
     setFlowDraft(null)
@@ -1119,7 +1151,13 @@ export function PortfolioPerformancePanel({
         value: fmt(cashTabCurrentCash),
       })
     }
-    if (bookExternalFlows.length > 0) {
+    if (!scopeSymbol && valueChartSettlementCashToday != null) {
+      rows.push({
+        label: `Settlement cash today (Value chart, ${displayCurrency})`,
+        value: fmt(valueChartSettlementCashToday),
+      })
+    }
+    if (!scopeSymbol && bookExternalFlows.length > 0) {
       rows.push({
         label: 'Total deposits',
         value: fmt(wireTotals.totalDeposits),
@@ -1145,6 +1183,7 @@ export function PortfolioPerformancePanel({
     wireTotals.totalDeposits,
     wireTotals.totalWithdrawals,
     cashTabCurrentCash,
+    valueChartSettlementCashToday,
   ])
 
   const holdingRows = useMemo(() => {
@@ -1243,7 +1282,10 @@ export function PortfolioPerformancePanel({
             <button
               type="button"
               className="btn-ghost !px-2.5 !py-1 !text-xs"
-              onClick={() => setPendingClear(true)}
+              onClick={() => {
+                setClearWiresWithTrades(true)
+                setPendingClear(true)
+              }}
               disabled={portfolioTrades.length === 0}
             >
               Clear
@@ -1277,16 +1319,31 @@ export function PortfolioPerformancePanel({
         </p>
       ) : null}
 
+      {perfHeldMismatchActive ? (
+        <PerformanceHeldMismatchBanner warnings={heldMismatchWarnings} />
+      ) : null}
+
       {perfFxWarningActive ? (
         <PerformanceFxWarningsBanner warnings={tradeFxWarnings} />
       ) : null}
 
       {scopedTrades.length > 0 || bookExternalFlows.length > 0 ? (
-        <section className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
-          <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
-            Activity
-          </h4>
+        <section
+          className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5"
+          data-guide-anchor="portfolio.performance.activity"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-[10px] font-semibold uppercase tracking-wide text-sky-300/80">
+              Activity
+            </h4>
+            {!scopeSymbol && cashTabCurrentCash != null ? (
+              <FeatureGuideButton id="portfolio.performance.activity" />
+            ) : null}
+          </div>
           <CompactStats rows={activityRows} />
+          {!scopeSymbol && cashTabCurrentCash != null ? (
+            <p className="text-[11px] leading-snug text-white/50">{ACTIVITY_CASH_TAB_VS_VALUE_NOTE}</p>
+          ) : null}
         </section>
       ) : null}
 
@@ -1304,7 +1361,7 @@ export function PortfolioPerformancePanel({
       ) : null}
 
       {returnProgression.points.length > 0 ? (
-        <section className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
+        <section className="relative rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
           <PortfolioReturnChart
             points={returnProgression.points}
             trades={equityTradesForChart}
@@ -1316,6 +1373,16 @@ export function PortfolioPerformancePanel({
             onModeChange={setReturnChartMode}
             impliedCashTopUpCount={returnProgression.impliedCashTopUps?.length ?? 0}
           />
+          {isChartUpdating || perfFxRecomputePending ? (
+            <div
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/35"
+              aria-live="polite"
+            >
+              <span className="rounded-md border border-white/15 bg-black/70 px-3 py-1.5 text-xs font-medium text-white/90">
+                Updating…
+              </span>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -1631,7 +1698,8 @@ export function PortfolioPerformancePanel({
             {tradeLogKindFilter === 'wires' ? (
               <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
                 <label className="text-[11px] text-white/45">
-                  Paste CSV (columns: flowDate, direction, amount, currency, note)
+                  Paste CSV — generic (flowDate, direction, amount) or IBKR cash transfer (Settle
+                  Date, Amount, Type, Currency)
                 </label>
                 <textarea
                   className="input mt-1 min-h-[3rem] w-full font-mono !text-xs"
@@ -1867,6 +1935,9 @@ export function PortfolioPerformancePanel({
           onConfirm={() => {
             const next = clearTradesForPortfolio(tradesState, portfolio.id)
             onReplaceTrades(next)
+            if (clearWiresWithTrades && bookExternalFlows.length > 0) {
+              onReplaceExternalCash(clearWiresForPortfolio(externalCashState, portfolio.id))
+            }
             setPendingClear(false)
             setTradeLogOpen(false)
           }}
@@ -1877,6 +1948,29 @@ export function PortfolioPerformancePanel({
             <span className="text-white/85">{portfolio.name}</span>. Export first if you
             want a backup. Positions are unchanged.
           </p>
+          {bookExternalFlows.length > 0 ? (
+            <>
+              <label className="mt-2 flex cursor-pointer items-start gap-2 text-white/80">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={clearWiresWithTrades}
+                  onChange={(e) => setClearWiresWithTrades(e.target.checked)}
+                />
+                <span>
+                  Also clear {bookExternalFlows.length} Performance wire
+                  {bookExternalFlows.length === 1 ? '' : 's'} (deposits / withdrawals for
+                  TWR)
+                </span>
+              </label>
+              {!clearWiresWithTrades ? (
+                <p className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-amber-100/90">
+                  Leftover wires keep this book on external-flow TWR and can show a
+                  cash-only return path with no trades.
+                </p>
+              ) : null}
+            </>
+          ) : null}
         </ConfirmDialog>
       ) : null}
 

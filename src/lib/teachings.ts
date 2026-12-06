@@ -205,7 +205,7 @@ Manual **%** on a Budget year must sum with other claims; any unclaimed net from
 
 ## How to interpret
 
-Disabled series drop out of the chart but stay configured. Missing portfolio links show a warning until you pick a valid book.
+Disabled series drop out of the chart but stay configured. Missing portfolio links show an amber warning until you pick a valid book. **Year → Budget scenario** rows with a deleted scenario show **Missing budget scenario** and amber text — cash from that link counts as 0 until you re-select.
 
 > Stack order is **bottom-to-top** in bars — the first group in the list is the bottom slice.
 
@@ -242,6 +242,8 @@ Ordered rows under the chart. Each row’s **From** year lasts until the next ro
 - **Keep Budget as in…** — that Budget’s income is in and its costs are the draw
 
 Each row shows resolved **in → out** for its start year. **+ Period** adds the next stage (full work → part-time → stopped).
+
+If a period points at a Budget scenario that was deleted, the row highlights amber with **Missing budget scenario** — income and draw use 0 until you pick a live scenario or switch to **Manual income**.
 
 ### Draw order
 
@@ -1086,6 +1088,8 @@ Deposits are plan lines — they move **Cash** on the **Chart** / grid in future
 
 Surplus-linked rows resolve when Budget net and FX are available.
 
+If a row’s linked Budget scenario was deleted, the scenario picker shows **Missing budget scenario** in amber — surplus preview and planned amounts use **0** until you pick a live scenario.
+
 ## Example
 
 Opening **display currency 10k**, **2026** fixed deposit **5k**, perpetual **+2k/yr** after **2028**. A **2027** sell on **Positions** adds proceeds to **2027** cash before the next buy spends it.
@@ -1246,14 +1250,18 @@ Same early-vs-late story both times; at the **lower** rate the early contributio
       'Log executed equity and option trades by date and premium for the selected portfolio book. Average-cost realized and unrealized P&L (short options vs premium received); bulk JSON/CSV import with IB descriptions.',
     body: `## How it works
 
-The **Performance** tab is an **executed trade ledger** (equities and **listed options**). It does not change **Positions** counts or **Chart** planned actions. Each trade stores **USD** or **CHF** for **price** (premium) and optional **feesCurrency** for commissions. Options use **contracts** in the **shares** field with multiplier **100**. Short opens (sell with no position) are options-only. P&L converts into the portfolio **display currency** using the live USD/CHF rate.
+The **Performance** tab is an **executed trade ledger** (equities and **listed options**). Each trade stores **USD** or **CHF** for **price** (premium) and optional **feesCurrency** for commissions. Options use **contracts** in the **shares** field with multiplier **100**. Short opens (sell with no position) are options-only. P&L converts into the portfolio **display currency** using the live USD/CHF rate.
+
+> **Apply to portfolio** (equity trades only, checked by default in the trade drawer): also updates **opening cash**, **shares held** on the linked position row, and trims matching **planned actions** in the trade year. Uncheck to log only — same as bulk **import**. Option rows and imports never apply automatically. **Sell** cannot exceed **shares held** on the row. Several equity rows on one ticker → pick the row before saving. **Edit** / **Delete** reverts a prior apply before changing the ledger.
 
 > **Trade cash flows** (net capital, peak net invested, MWR flows, ledger realized from premiums) use **ECB daily USD/CHF on each trade date** (one batched fetch per visit, cached locally). If Frankfurter is down, cash flows use **live spot** for ~30 minutes before retrying. **Marks** and terminal NAV still use the **live** spot rate. When any trade-date FX fallback applies, an **amber banner** appears above the stats and affected cards show a small **FX** badge.
+
+> When equity **ledger** share counts disagree with **Positions** (common after **import** with **Apply to portfolio** off, or legacy rows), a **Ledger vs Positions** amber banner lists per-symbol counts. Chart and **Value** use **Positions** marks; Performance P&L uses the trade log — align with **Apply to portfolio** on new equity trades or edit **Positions** manually.
 
 ### Adding trades
 
 - **+ Trade** — choose **Equity** or **Option**; OCC or IB description (e.g. HIMS 16OCT26 25 P), contracts, USD premium, optional **CHF** fee currency, lifecycle **Event** (expire / assign / exercise). On **assign** or **exercise**, **Linked trade** picks the follow-on stock row on this book (same underlying, date within 7 days, shares ≈ contracts × multiplier) or **None** to clear; imports still set **linkedTradeId** on the option row only
-- **Positions** → expand a stock row → **Log trade** (same drawer, prefilled symbol)
+- **Positions** → expand a stock row → **Log trade** — opens the trade drawer on **Positions** (prefilled symbol); does not switch to **Performance**
 - When the symbol matches an equity row on this book (not an option), **Use position** fills **shares** from **Positions** and **price** from the current mark (quote, manual, or history). On save, the trade **auto-links** to the position when the ticker matches **exactly one** equity row (ambiguous or option rows stay unlinked)
 
 > Equities: uppercase tickers. Options: OCC symbol or parsed IB description.
@@ -1264,14 +1272,14 @@ Use **Edit** or **Delete** on any row in the trade log. When a trade was saved w
 
 **+ Trade** opens **Equity**, **Option**, or **Wire**. Wires are deposits and withdrawals for TWR (not Cash-tab year deposits).
 
-The **Trade log** lists trades and wires on one timeline. Filter **All | Equities | Options | Wires** (saved per book). **Equities** respect the scope select; **Options** and **Wires** are whole-book. Wire rows show **Deposit** or **Withdrawal** with amount in display currency; **Edit** and **Delete** in the log. Paste wire **CSV** when **Wires** is selected. **Implied** TWR cash top-ups appear in a compact list and the return-chart footnote — not as wires and not in deposit totals.
+The **Trade log** lists trades and wires on one timeline. Filter **All | Equities | Options | Wires** (saved per book). **Equities** respect the scope select; the **Options** filter stays whole-book. **Wires** (and wire rows in **All**) appear only on **Whole portfolio** — they are hidden on one stock. Wire rows show **Deposit** or **Withdrawal** with amount in display currency; **Edit** and **Delete** in the log. Paste wire **CSV** when **Wires** is selected (whole portfolio only). **Implied** TWR cash top-ups appear in a compact list and the return-chart footnote — not as wires and not in deposit totals.
 
 ### Scope
 
 The header **select** switches **equity** scope only (**Whole portfolio** or one stock ticker). **Options** are always summarized in **Options P/L (whole book)** below the return chart — not in the scope dropdown.
 
 - **Whole portfolio** — rollup across every **stock** that has any logged trade on this book, including **closed** names (fully sold) and symbol-only trades you never sized in **Positions**
-- **One ticker** — summary cards, **By symbol**, and **Trade log** show only that **stock**; option rows stay in the book-wide Options P/L block
+- **One ticker** — summary cards, **By symbol**, and **Trade log** show only that **stock**; option rows stay in the book-wide Options P/L block. Performance **wires** do not apply to one stock — return **Value**, **Net invested**, and **Activity** deposit totals use that ticker's trade cash only (same as books with no wire log).
 
 > Realized P&L on closed tickers still counts in the whole-portfolio rollup. Whole-book **snapshot** cards still include options in total P&L.
 
@@ -1279,9 +1287,9 @@ The header **select** switches **equity** scope only (**Whole portfolio** or one
 
 ### Stats blocks
 
-- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Current cash (Cash tab)** matches the Cash tab opening row in the active **USD/CHF** display currency. It is not **Cash after year** and not daily settlement cash from the trade log. When wires are logged, **Total deposits** and **Total withdrawals** (Performance wire log only; not implied top-ups) appear here too. The section shows when there are trades **or** wires.
+- **Activity** — trade, buy, and sell counts; first / last trade; holding period and open/closed **status** on one ticker; **open · closed symbol counts** on whole portfolio; **peak net invested capital** and **peak portfolio value** for the scope. On **whole portfolio**, **Current cash (Cash tab)** matches the Cash tab opening row in the active **USD/CHF** display currency. It is not **Cash after year** and not daily settlement cash from the trade log. When wires are logged, **Total deposits** and **Total withdrawals** (Performance wire log only; not implied top-ups) appear on **whole portfolio** only — not on one stock. The section shows when there are trades **or** wires.
 - **Position** (single ticker) — ledger shares, average cost / breakeven, gross buys, sell proceeds, % sold, open cost basis, current value
-- **TWR** — time-weighted return **per ticker** from daily price history (lazy fetch, shared cache with Comparables); shows **Unavailable** when history cannot cover the holding window
+- **TWR** — time-weighted return **per ticker** using the same progression math as the return chart on that symbol’s trades (settlement cash from its buy/sell flows; book **wires** only when it is the **only** equity on the book). Multi-ticker books do **not** split wires across rows. In **one-ticker** scope, the row matches the snapshot/chart TWR for that name. Shows **Unavailable** when price history cannot cover the window
 
 Whole-portfolio **By symbol** lists **open** ledger rows first (status, **TWR**, return on buys, **Concentration**). Fully sold tickers sit under **Closed positions (N)** (collapsed by default); their realized P&L still rolls into snapshot cards and totals above.
 
@@ -1290,8 +1298,8 @@ Whole-portfolio **By symbol** lists **open** ledger rows first (status, **TWR**,
 A highlighted card shows **today’s** totals for the current scope:
 
 - **$** — realized + unrealized P&L (display currency)
-- **%** — total P&L ÷ **peak net invested capital** (most of your own money at work at any point; one net step per calendar day from buy cash flows minus sell proceeds)
-- **Net capital** subtitle — **current** net contribution (buys minus sell proceeds now)
+- **%** — total P&L ÷ **peak net invested capital** (most of your own money at work at any point). With **wires** logged, peak uses cumulative Performance wires (same as chart **Net invested**); without wires, peak tracks the most open **cost basis** you had at work (sells reduce by basis removed, not sale proceeds).
+- **Net capital** subtitle — without wires, **current** open cost basis on positions still open; with wires logged, trade cash net (buys minus sell proceeds) for this line
 - Tap any snapshot or stat **card** for a **detail drawer**: formula, inputs, per-symbol rows (equity vs option), and Chart vs Performance reconciliation on Total P/L and Net capital
 - **TWR** — cumulative **linked** time-weighted return on **open positions only** in scope (equities and options), using the same daily math as the **TWR** return chart. The last chart point matches this card. Shows **n/a** with a short reason when price history cannot cover the window
 - **MWR (annualized)** — money-weighted return (**XIRR**) from all **trade cash flows** in scope, including **options**, plus ending **mark-to-market** when positions are still open. Same **n/a** pattern when IRR cannot be solved
@@ -1301,15 +1309,15 @@ When open **equity** shares are marked from cached **price history** instead of 
 
 ### Return progression
 
-Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggle (default **Value**, remembered per book) tracks the scoped book from the first trade through today (equities and options). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
+Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggle (default **Value**, remembered per book) tracks the scoped book from the first trade through today (equities and options). When you have logged **wires** but **no trades yet**, the chart still appears from the first wire date: **Value** follows settlement cash from wires (flat at 0% **TWR** until positions exist). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
 
 ### Chart modes
 
 - **TWR** — cumulative linked time-weighted return on **full NAV** (positions + **floored derived settlement cash**) when you log **wires** in the Trade log (deposits / withdrawals — **not** Cash-tab year deposits). Daily link: (end full NAV − start full NAV − external flow) ÷ (start full NAV + external flow), **ECB trade-date FX** on marks and flows when loaded. Buys, sells, and option lifecycle events are **internal** (they move cash and positions, not external flow). With **no** wire rows, FMT falls back to an **approximate** IBKR-style link on **positions-only** NAV (trade-day cash neutralization); a muted chart note says so.
 
-> **Wire CSV:** paste flowDate,direction,amount,currency in the Trade log when **Wires** is selected.
+> **Wire CSV:** paste generic columns flowDate,direction,amount,currency, or an **IBKR** Activity Flex Cash Transactions export (Settle Date, Amount, Type, Currency or CurrencyPrimary; optional Description). Non-transfer rows such as dividends are skipped. Use the Trade log when **Wires** is selected.
 
-- **Value** — each day is **full book value** in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **settlement cash through that day** (Performance **wires** on each wire date, including any pre–first-trade seed, plus buy/sell cash from trades). Cash does **not** repeat the Cash-tab opening row on every day — only what the wire and trade ledger implies by that date. A stock sale does not drop Value — proceeds stay in settlement cash. Only logged **withdrawals** shrink cash. **Activity → Current cash (Cash tab)** is still the opening row, not this cash leg. **Net invested** overlay is cumulative wires only (not implied top-ups). **TWR** linking uses the same floored settlement cash on positions (no Cash-tab opening baseline).
+- **Value** — each day is scoped value in display currency: open **positions** marked from **daily price history** (trade-date FX when loaded) on past days and **live quotes** on today, plus **settlement cash through that day**. On **whole portfolio**, cash includes Performance **wires** on each wire date (including any pre–first-trade seed) plus buy/sell cash from all trades. On **one stock**, cash comes from that ticker's trades only — not book-wide wires. Cash does **not** repeat the Cash-tab opening row on every day. A stock sale does not drop Value — proceeds stay in settlement cash. Only logged **withdrawals** shrink cash (whole portfolio). **Activity → Current cash (Cash tab)** is still the opening row, not this cash leg. **Net invested** overlay is cumulative wires on whole portfolio (trade cash on one stock; not implied top-ups). **TWR** linking uses the same floored settlement cash on positions (no Cash-tab opening baseline).
 
 ### Net invested overlay
 
@@ -1317,7 +1325,7 @@ Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggl
 
 With **wires** logged, **Net invested** = cumulative external wires (deposits minus withdrawals) in display currency — same ledger as the Trade log wire rows, stepped on each flow date (**ECB trade-date FX** when loaded). It is **not** buy notionals minus sell proceeds.
 
-With **no** wires (approximate TWR), **Net invested** still uses cumulative **trade net capital** (legacy overlay) so the chart stays usable until you log wires.
+With **no** wires (approximate TWR), **Net invested** follows **open cost basis** on your positions (average-cost ledger). Buys add basis; sells reduce it only by the **cost basis removed**, not the cash you received — so a profitable sale does not drag net invested below zero. Log **wires** when you want true external deposits and withdrawals instead of inferring flows from trades.
 
 Tooltip rows use **Portfolio value**, **TWR (cumulative)**, **Net invested**, and **Return** (money returned = portfolio value − net invested). In **Value** mode, **Return** also shows **(Return ÷ Net invested)** as a percent when net invested is large enough to be meaningful. When implied settlement-cash top-ups exist for TWR, a short footnote points to the implied top-ups list.
 
@@ -1338,7 +1346,7 @@ When the book has option trades, an **Options P/L** block (amber panel) shows **
 ### Bulk import, export, clear
 
 - **Export** — downloads all trades on the **current book** as JSON (round-trippable with **Import**; includes **currency**). When the book has Performance wires, the file also includes a **wires** array (same shape as below). Implied TWR top-ups are **not** exported.
-- **Clear** — removes every trade on this book after confirm (export first if you need backup)
+- **Clear** — removes every trade on this book after confirm (export first if you need backup). When Performance **wires** exist, the confirm step offers **Also clear wires** (on by default) so you do not leave deposits/withdrawals driving external-flow TWR with no trades; uncheck to keep wires and read the warning
 - **Import** — paste JSON or upload **.json** / **.csv**; preview lists rows (incl. **currency**), valid / invalid counts, book reassignment, and duplicates before you confirm. Import **appends** to the **current book** only. Equity rows **auto-link** to a position when the ticker matches exactly one row (same rules as manual saves); optional **holdingId** in the file is kept when valid on this book. JSON exports may include **wires**; those rows append to the Performance wire log (skip duplicate wire **id** on this book).
 
 **Wires in Performance export JSON** (not Cash-tab deposits):
@@ -1429,6 +1437,45 @@ Buy **10** \`MSFT\` @ **$400** fee **$5**; later sell **4** @ **$450**. Realized
     },
     parentId: 'portfolio',
     order: 6,
+  },
+  'portfolio.performance.activity': {
+    id: 'portfolio.performance.activity',
+    title: 'Activity cash figures',
+    summary:
+      'Why Current cash (Cash tab) and Settlement cash (Value chart) in Activity can differ—they answer different questions and are not a missing-cash bug.',
+    body: `## How it works
+
+On **whole portfolio** scope, **Activity** can show two cash lines:
+
+- **Current cash (Cash tab)** — the **opening row** for this calendar year in the active **USD/CHF** display currency. Same number as the Cash tab summary and **Chart Now**. It does not walk daily trade settlement.
+- **Settlement cash today (Value chart)** — cash implied by the Performance ledger through today: **wires** on their dates (including any pre–first-trade deposit) plus buy/sell proceeds from logged trades. This is the cash leg inside **Value** on the return chart for today.
+
+> Neither line is “wrong.” They are different views on purpose after v1.0.14.
+
+### Value vs Cash tab on the chart
+
+**Value** builds each day as open positions (history or live marks) plus **settlement cash through that day**. It does **not** copy the Cash-tab opening row onto every historical day.
+
+> Log a **wire** on the Trade log when opening cash (or new external money) should enter **Value** on a specific date.
+
+## How to interpret
+
+- A **higher Cash tab** line with **lower settlement cash** usually means opening cash lives in the Cash tab plan but is **not** wired into Performance yet.
+- After sells, **Value** stays level because proceeds sit in settlement cash; only **withdrawal** wires shrink that leg.
+- **TWR** with wires uses **floored** settlement cash in full NAV; **Activity** settlement cash here is the **unfloored** walk (can differ slightly when implied top-ups apply).
+
+## Example
+
+Opening cash **50k** on the Cash tab, one **wire** deposit **50k** on first trade day, buy **10k** of stock. **Current cash (Cash tab)** still reads **50k** opening. **Settlement cash today** reads **40k** (50k wire − 10k buy). **Value** today ≈ position mark **+ 40k** settlement cash—not **50k** opening pasted on top.
+`,
+    status: 'ready',
+    location: {
+      tab: 'portfolio',
+      view: 'performance',
+      anchor: 'portfolio.performance.activity',
+    },
+    parentId: 'portfolio.performance',
+    order: 1,
   },
 
   settings: {

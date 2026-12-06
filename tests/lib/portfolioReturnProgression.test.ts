@@ -131,6 +131,43 @@ describe('buildFullReturnProgression', () => {
     expect(r.points.at(-1)?.positionsNav).toBeCloseTo(1100, 4)
   })
 
+  it('net invested follows open cost basis after partial sells at a gain', () => {
+    const trades = [
+      buy('AAPL', '2024-01-02', 30, 100),
+      {
+        ...buy('AAPL', '2024-01-10', 10, 100),
+        id: 'sell-1',
+        side: 'sell' as const,
+      },
+      {
+        ...buy('AAPL', '2024-01-20', 10, 100),
+        id: 'sell-2',
+        side: 'sell' as const,
+      },
+    ]
+    const histories = {
+      AAPL: [
+        { date: '2024-01-02', close: 100 },
+        { date: '2024-01-10', close: 150 },
+        { date: '2024-01-20', close: 150 },
+        { date: '2024-01-25', close: 150 },
+      ],
+    }
+    const r = buildFullReturnProgression({
+      trades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: histories,
+      asOfDate: '2024-01-25',
+      perfCtx,
+    })
+    const last = r.points.at(-1)!
+    expect(last.netInvested).toBeGreaterThan(0)
+    expect(last.netInvested).toBeCloseTo(1000, 4)
+    expect(last.valueChartNav).not.toBeNull()
+    expect(last.netInvested!).toBeLessThan(last.valueChartNav!)
+  })
+
   it('past NAV follows history closes, not linked holding live quote', () => {
     const trades = [buy('AAPL', '2024-01-02', 10, 100)]
     const linkedBook: SavedPortfolio = {
@@ -278,6 +315,57 @@ describe('buildFullReturnProgression', () => {
     expect(sellDay?.fullNavEod).toBeCloseTo(1000, 4)
   })
 
+  it('builds chart points from wires when no trades are logged', () => {
+    const wires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w1',
+        portfolioId: 'p1',
+        flowDate: '2024-01-15',
+        amount: 10_000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+      {
+        id: 'w2',
+        portfolioId: 'p1',
+        flowDate: '2024-02-01',
+        amount: 2000,
+        direction: 'withdrawal',
+        currency: 'USD',
+      },
+    ]
+    const r = buildFullReturnProgression({
+      trades: [],
+      portfolio,
+      scenarios,
+      historiesBySymbol: {},
+      asOfDate: '2024-02-05',
+      perfCtx,
+      externalFlows: wires,
+    })
+    expect(r.twrMethod).toBe('external')
+    expect(r.points.length).toBeGreaterThan(0)
+    const depositDay = r.points.find((p) => p.date === '2024-01-15')
+    const afterWithdrawal = r.points.find((p) => p.date === '2024-02-05')
+    expect(depositDay?.valueChartNav).toBeCloseTo(10_000, 4)
+    expect(depositDay?.netInvested).toBeCloseTo(10_000, 4)
+    expect(depositDay?.twrPct).toBeCloseTo(0, 6)
+    expect(afterWithdrawal?.valueChartNav).toBeCloseTo(8000, 4)
+    expect(afterWithdrawal?.netInvested).toBeCloseTo(8000, 4)
+    expect(afterWithdrawal?.twrPct).toBeCloseTo(0, 6)
+    const scalar = computeBookTimeWeightedReturn({
+      trades: [],
+      portfolio,
+      scenarios,
+      historiesBySymbol: {},
+      asOfDate: '2024-02-05',
+      perfCtx,
+      externalFlows: wires,
+    })
+    expect(scalar.twr).toBeCloseTo(0, 6)
+    expect(scalar.status).toBe('ok')
+  })
+
   it('seeds net invested from wires before the first trade date', () => {
     const trades = [buy('AAPL', '2024-03-01', 10, 100)]
     const wires: PortfolioExternalCashFlow[] = [
@@ -307,5 +395,51 @@ describe('buildFullReturnProgression', () => {
     })
     const firstPoint = r.points.find((p) => p.date === '2024-03-01')
     expect(firstPoint?.netInvested).toBeCloseTo(15_000, 4)
+  })
+
+  it('single-ticker scope omits book wires when externalFlows is empty', () => {
+    const trades = [buy('AAPL', '2024-01-02', 10, 100)]
+    const bookWires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w1',
+        portfolioId: 'p1',
+        flowDate: '2024-01-02',
+        amount: 50_000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+    ]
+    const histories = {
+      AAPL: [
+        { date: '2024-01-02', close: 100 },
+        { date: '2024-01-03', close: 100 },
+      ],
+    }
+    const rWhole = buildFullReturnProgression({
+      trades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: histories,
+      asOfDate: '2024-01-03',
+      perfCtx,
+      externalFlows: bookWires,
+    })
+    const rScoped = buildFullReturnProgression({
+      trades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: histories,
+      asOfDate: '2024-01-03',
+      perfCtx,
+      externalFlows: [],
+    })
+    expect(rWhole.twrMethod).toBe('external')
+    expect(rScoped.twrMethod).toBe('approximate')
+    expect(rWhole.points.at(-1)?.netInvested).toBeCloseTo(50_000, 4)
+    expect(rScoped.points.at(-1)?.netInvested).toBeCloseTo(1000, 4)
+    expect(rWhole.points.at(-1)?.valueChartNav!).toBeGreaterThan(
+      rScoped.points.at(-1)!.valueChartNav!,
+    )
+    expect(rScoped.points.at(-1)?.valueChartNav).toBeCloseTo(1000, 4)
   })
 })

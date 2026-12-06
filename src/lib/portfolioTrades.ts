@@ -149,6 +149,39 @@ export function normalizePortfolioTrade(raw: unknown): PortfolioTrade | null {
     typeof o.linkedTradeId === 'string' && o.linkedTradeId.trim()
       ? o.linkedTradeId.trim()
       : undefined
+  const applyToPortfolio = o.applyToPortfolio === true
+  let applyActionTrims: PortfolioTrade['applyActionTrims']
+  if (applyToPortfolio && Array.isArray(o.applyActionTrims)) {
+    const trims: NonNullable<PortfolioTrade['applyActionTrims']> = []
+    for (const row of o.applyActionTrims) {
+      if (typeof row !== 'object' || row === null) continue
+      const r = row as Record<string, unknown>
+      const actionId = typeof r.actionId === 'string' ? r.actionId.trim() : ''
+      const holdingIdTrim =
+        typeof r.holdingId === 'string' ? r.holdingId.trim() : ''
+      const type = r.type === 'sell' ? 'sell' : r.type === 'buy' ? 'buy' : null
+      const year = Number(r.year)
+      const sharesTrimmed = Number(r.sharesTrimmed)
+      if (
+        !actionId ||
+        !holdingIdTrim ||
+        !type ||
+        !Number.isFinite(year) ||
+        !Number.isFinite(sharesTrimmed) ||
+        sharesTrimmed <= 0
+      ) {
+        continue
+      }
+      trims.push({
+        actionId,
+        holdingId: holdingIdTrim,
+        type,
+        year,
+        sharesTrimmed,
+      })
+    }
+    if (trims.length > 0) applyActionTrims = trims
+  }
   return {
     id,
     portfolioId,
@@ -170,6 +203,8 @@ export function normalizePortfolioTrade(raw: unknown): PortfolioTrade | null {
     right: contract?.right ?? (o.right === 'C' || o.right === 'P' ? o.right : undefined),
     strike: contract?.strike ?? (Number.isFinite(Number(o.strike)) ? Number(o.strike) : undefined),
     expiry: contract?.expiration ?? (typeof o.expiry === 'string' ? o.expiry : undefined),
+    applyToPortfolio: applyToPortfolio || undefined,
+    applyActionTrims,
   }
 }
 

@@ -242,9 +242,12 @@ describe('defaultImportSelection', () => {
     expect(defaultImportSelection([nvda, aapl], 'nvda')).toEqual(['k1'])
   })
 
-  it('checks none when mixed and no open ticker match', () => {
-    expect(defaultImportSelection([nvda, aapl], 'TSLA')).toEqual([])
-    expect(defaultImportSelection([nvda, aapl], null)).toEqual([])
+  it('checks all when mixed and open ticker is missing (draft panel)', () => {
+    expect(defaultImportSelection([nvda, aapl], null)).toEqual(['k1', 'k2'])
+  })
+
+  it('checks all when mixed and open ticker is not in the file', () => {
+    expect(defaultImportSelection([nvda, aapl], 'TSLA')).toEqual(['k1', 'k2'])
   })
 })
 

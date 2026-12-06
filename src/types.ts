@@ -545,6 +545,15 @@ export type PerpetualYearlyDeposit = {
 
 export type PortfolioActionType = 'buy' | 'sell'
 
+/** Planned-action trim recorded when a trade applied to the portfolio. */
+export type PortfolioTradeActionTrim = {
+  actionId: string
+  holdingId: string
+  type: PortfolioActionType
+  year: number
+  sharesTrimmed: number
+}
+
 /** Planned buy/sell taking effect from `year` onward. */
 export type PortfolioAction = {
   id: string
@@ -562,7 +571,10 @@ export type PortfolioAction = {
   note?: string
 }
 
-/** Executed equity or option trade (ledger only — does not change Positions shares). */
+/**
+ * Executed equity or option trade. By default the ledger does not change Positions;
+ * when `applyToPortfolio` is true, cash / shares / planned actions were updated on save.
+ */
 export type PortfolioTradeSide = 'buy' | 'sell'
 
 export type PortfolioTradeInstrument = 'equity' | 'option'
@@ -610,6 +622,10 @@ export type PortfolioTrade = {
   right?: 'C' | 'P'
   strike?: number
   expiry?: string
+  /** When true, saving this row updated opening cash, position shares, and planned actions. */
+  applyToPortfolio?: boolean
+  /** Trimmed planned-action shares (stored for edit/delete revert). */
+  applyActionTrims?: PortfolioTradeActionTrim[]
 }
 
 export type PortfolioTradesState = {

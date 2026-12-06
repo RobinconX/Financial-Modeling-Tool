@@ -1,4 +1,13 @@
-import type { PortfolioTrade, SavedPortfolio, SavedScenario } from '../types'
+import type {
+  PortfolioExternalCashFlow,
+  PortfolioTrade,
+  SavedPortfolio,
+  SavedScenario,
+} from '../types'
+import {
+  buildExternalWirePeakTimeline,
+  externalWirePeakNetThrough,
+} from './portfolioExternalCash'
 import type { PriceHistoryPoint } from './priceHistory'
 import { cashTabBalanceDisplayAsOf } from './portfolioCashTab'
 import {
@@ -11,6 +20,7 @@ import {
   type PerfDisplayContext,
 } from './portfolioTradeFx'
 import {
+  portfolioOpenCostBasisAt,
   tradeEvent,
   tradeInstrument,
   tradeMultiplier,
@@ -135,25 +145,34 @@ export function buildPeakNetInvestedTimeline(
   trades: PortfolioTrade[],
   asOfDate: string = todayIsoDate(),
   perfCtx?: PerfDisplayContext,
+  externalFlows?: readonly PortfolioExternalCashFlow[],
 ): PeakNetInvestedDayRow[] {
+  if (externalFlows && externalFlows.length > 0 && perfCtx) {
+    return buildExternalWirePeakTimeline(externalFlows, asOfDate, perfCtx)
+  }
+  const expanded = withAutoExpireTrades(trades, asOfDate)
   const byDate = capitalTradesByDay(trades, asOfDate)
   const dates = [...byDate.keys()].sort((a, b) => a.localeCompare(b))
-  let running = 0
+  let prevRunning = 0
   let peak = 0
   const rows: PeakNetInvestedDayRow[] = []
   for (const date of dates) {
     const dayTrades = byDate.get(date)!
-    let dayFlow = 0
     const labels: string[] = []
     for (const t of dayTrades) {
       const buy = tradeBuyContribution(t, perfCtx)
       const sell = tradeSellProceeds(t, perfCtx)
-      dayFlow += buy - sell
       if (buy > 0 || sell > 0) {
         labels.push(tradeFlowEventLabel(t))
       }
     }
-    running += dayFlow
+    const running = portfolioOpenCostBasisAt(
+      expanded.filter((t) => t.tradeDate <= date),
+      date,
+      perfCtx,
+    )
+    const dayFlow = running - prevRunning
+    prevRunning = running
     peak = Math.max(peak, running)
     rows.push({
       date,
@@ -185,24 +204,34 @@ export function computeCapitalContributionStats(
   trades: PortfolioTrade[],
   asOfDate: string = todayIsoDate(),
   perfCtx?: PerfDisplayContext,
+  externalFlows?: readonly PortfolioExternalCashFlow[],
 ): CapitalContributionStats {
+  const expanded = withAutoExpireTrades(trades, asOfDate)
   const byDate = capitalTradesByDay(trades, asOfDate)
   const dates = [...byDate.keys()].sort((a, b) => a.localeCompare(b))
   let running = 0
   let peak = 0
   let grossBuys = 0
   for (const date of dates) {
-    let dayFlow = 0
     for (const t of byDate.get(date)!) {
       const buy = tradeBuyContribution(t, perfCtx)
-      const sell = tradeSellProceeds(t, perfCtx)
       if (buy > 0) grossBuys += buy
-      dayFlow += buy - sell
     }
-    running += dayFlow
+    running = portfolioOpenCostBasisAt(
+      expanded.filter((t) => t.tradeDate <= date),
+      date,
+      perfCtx,
+    )
     peak = Math.max(peak, running)
   }
-  return { currentNet: running, peakNet: peak, grossBuys }
+  const stats = { currentNet: running, peakNet: peak, grossBuys }
+  if (externalFlows && externalFlows.length > 0 && perfCtx) {
+    return {
+      ...stats,
+      peakNet: externalWirePeakNetThrough(externalFlows, asOfDate, perfCtx),
+    }
+  }
+  return stats
 }
 
 type XirrFlow = { date: string; amount: number }

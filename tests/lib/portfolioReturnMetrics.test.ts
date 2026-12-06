@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PortfolioTrade } from '../../src/types'
+import type { PortfolioExternalCashFlow, PortfolioTrade } from '../../src/types'
 import { todayIsoDate } from '../../src/lib/portfolioTrades'
 import type { PerfDisplayContext } from '../../src/lib/portfolioTradeFx'
 import {
@@ -65,8 +65,9 @@ describe('portfolioReturnMetrics', () => {
       }),
     ]
     const stats = computeCapitalContributionStats(trades, '2024-12-31')
-    expect(stats.currentNet).toBe(400)
-    expect(stats.peakNet).toBe(400)
+    // Same-day sell-before-buy: sell does nothing flat; buy leaves 10 @ 100 open.
+    expect(stats.currentNet).toBe(1000)
+    expect(stats.peakNet).toBe(1000)
   })
 
   it('buildPeakNetInvestedTimeline marks the peak day row', () => {
@@ -80,6 +81,35 @@ describe('portfolioReturnMetrics', () => {
     expect(rows[rows.length - 1]!.runningTotal).toBe(500)
   })
 
+  it('uses wire peak for peakNet when external flows exist', () => {
+    const trades = [
+      eqTrade({ side: 'buy', tradeDate: '2024-01-02', shares: 10, price: 100 }),
+    ]
+    const wires: PortfolioExternalCashFlow[] = [
+      {
+        id: 'w1',
+        portfolioId: BOOK,
+        flowDate: '2024-01-02',
+        amount: 5000,
+        direction: 'deposit',
+        currency: 'USD',
+      },
+    ]
+    const perfCtx: PerfDisplayContext = {
+      displayCurrency: 'USD',
+      usdToChf: null,
+      quoteCurrencyBySymbol: {},
+    }
+    const stats = computeCapitalContributionStats(
+      trades,
+      '2024-12-31',
+      perfCtx,
+      wires,
+    )
+    expect(stats.peakNet).toBe(5000)
+    expect(stats.currentNet).toBe(1000)
+  })
+
   it('tracks current and peak net capital through rebuys', () => {
     const trades = [
       eqTrade({ side: 'buy', tradeDate: '2024-01-02', shares: 10, price: 100 }),
@@ -88,8 +118,8 @@ describe('portfolioReturnMetrics', () => {
     ]
     const stats = computeCapitalContributionStats(trades, '2024-12-31')
     expect(stats.grossBuys).toBe(2500)
-    expect(stats.currentNet).toBe(1000)
-    expect(stats.peakNet).toBe(1000)
+    expect(stats.currentNet).toBe(1500)
+    expect(stats.peakNet).toBe(1500)
   })
 
   it('returns n/a for same-day MWR annualization', () => {
