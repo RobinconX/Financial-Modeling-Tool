@@ -69,6 +69,33 @@ export function usdToChfForTradeFlow(
   return ctx.usdToChf ?? null
 }
 
+/**
+ * USD→CHF when marking a calendar day in return progression (CHF display).
+ * Uses that day's rate when present; otherwise the latest ECB rate on or before
+ * that day from the trade-date map — avoids applying today's spot to past marks.
+ */
+export function usdToChfForProgressionMark(
+  markDate: string,
+  ctx?: PerfDisplayContext,
+): number | null {
+  if (!ctx) return null
+  const direct = usdToChfForTradeFlow(markDate, ctx)
+  const table = ctx.usdToChfByTradeDate
+  if (!table || Object.keys(table).length === 0) {
+    return direct
+  }
+  if (markDate && table[markDate] != null) {
+    return table[markDate]!
+  }
+  let bestDate: string | null = null
+  for (const d of Object.keys(table)) {
+    if (d > markDate) continue
+    if (!bestDate || d > bestDate) bestDate = d
+  }
+  if (bestDate != null) return table[bestDate]!
+  return ctx.usdToChf ?? direct
+}
+
 export function quoteCurrencyForSymbol(
   symbol: string,
   quoteCurrencyBySymbol: Record<string, DisplayCurrency>,

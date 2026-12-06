@@ -566,15 +566,8 @@ function portfolioMarkedNavOnDate(
   date: string,
   perfCtx: PerfDisplayContext,
   currentYear: number,
+  includeCashTab: boolean,
 ): number {
-  const cash = cashTabBalanceDisplayAsOf(
-    portfolio,
-    scenarios,
-    date,
-    perfCtx.displayCurrency,
-    perfCtx.usdToChf,
-    currentYear,
-  ).amount
   const summary = computePortfolioPerformance(
     trades,
     portfolio,
@@ -582,8 +575,19 @@ function portfolioMarkedNavOnDate(
     histories,
     date,
     perfCtx,
+    'progression',
   )
-  let nav = cash
+  let nav = 0
+  if (includeCashTab) {
+    nav = cashTabBalanceDisplayAsOf(
+      portfolio,
+      scenarios,
+      date,
+      perfCtx.displayCurrency,
+      perfCtx.usdToChf,
+      currentYear,
+    ).amount
+  }
   for (const s of summary.symbols) {
     if (s.marketValue != null && Number.isFinite(s.marketValue)) {
       nav += s.marketValue
@@ -601,10 +605,12 @@ export function computePeakPortfolioValue(
   asOfDate: string = todayIsoDate(),
   perfCtx?: PerfDisplayContext,
   currentYear = new Date().getFullYear(),
+  options?: { includeCashTab?: boolean },
 ): PeakPortfolioValueStats {
   if (!perfCtx || trades.length === 0) {
     return { peakValue: 0, peakDate: null, valueAsOf: 0 }
   }
+  const includeCashTab = options?.includeCashTab !== false
   let peak = 0
   let peakDate: string | null = null
   let asOf = 0
@@ -617,6 +623,7 @@ export function computePeakPortfolioValue(
       date,
       perfCtx,
       currentYear,
+      includeCashTab,
     )
     if (date === asOfDate) asOf = nav
     if (nav > peak) {

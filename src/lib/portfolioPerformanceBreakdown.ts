@@ -462,15 +462,22 @@ export function buildPerformanceMetricBreakdown(
     case 'snapshotReturn': {
       const total = ctx.snapshotReturnPct ?? 0
       const usesWires = ctx.externalFlows.length > 0
+      const scoped = ctx.scopeSymbol != null
+      const denomLabel = scoped ? 'Current net capital' : 'Peak net invested'
+      const denomValue = scoped ? capitalStats.currentNet : capitalStats.peakNet
       return {
         metricId,
         title: 'Snapshot return %',
-        formula: usesWires
-          ? 'Total P&L ÷ peak net invested capital (cumulative Performance wires when wired).'
-          : 'Total P&L ÷ peak net invested capital.',
+        formula: scoped
+          ? usesWires
+            ? 'Total P&L ÷ current net capital in this symbol scope (wires not split per ticker).'
+            : 'Total P&L ÷ current open cost basis in this symbol scope.'
+          : usesWires
+            ? 'Total P&L ÷ peak net invested capital (cumulative Performance wires when wired).'
+            : 'Total P&L ÷ peak net invested capital.',
         inputs: [
           { label: 'Total P&L', value: String(summary.totalPnl) },
-          { label: 'Peak net invested', value: String(capitalStats.peakNet) },
+          { label: denomLabel, value: String(denomValue) },
           { label: 'Return %', value: String(total) },
         ],
         rows: [],

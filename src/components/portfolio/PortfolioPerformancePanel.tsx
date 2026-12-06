@@ -180,6 +180,78 @@ function StatsCardButton({
 
 const SNAPSHOT_RETURN_LABEL_ID = 'snapshot-return-today-label'
 
+const TRADE_LOG_KIND_FILTERS = ['all', 'equities', 'options', 'wires'] as const
+
+export type TradeLogSectionHeaderProps = {
+  tradeLogOpen: boolean
+  onToggle: () => void
+  filteredCount: number
+  tradeLogKindFilter: TradeLogKindFilter
+  onFilterChange: (kind: TradeLogKindFilter) => void
+}
+
+export function TradeLogSectionHeader({
+  tradeLogOpen,
+  onToggle,
+  filteredCount,
+  tradeLogKindFilter,
+  onFilterChange,
+}: TradeLogSectionHeaderProps) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5"
+      data-testid="trade-log-section-header"
+    >
+      <button
+        type="button"
+        className="flex min-w-0 items-center gap-2 text-left text-xs font-semibold uppercase tracking-wide text-sky-300/80 hover:text-sky-200"
+        aria-expanded={tradeLogOpen}
+        data-testid="trade-log-collapse"
+        onClick={onToggle}
+      >
+        <span
+          className={`text-[10px] text-white/40 transition-transform ${tradeLogOpen ? 'rotate-90' : ''}`}
+          aria-hidden
+        >
+          ▸
+        </span>
+        Trade log
+        <span
+          className="font-normal normal-case tracking-normal text-white/40"
+          data-testid="trade-log-filtered-count"
+        >
+          ({filteredCount})
+        </span>
+      </button>
+      <div
+        className="inline-flex w-full flex-wrap gap-0.5 rounded-md border border-white/10 p-0.5 sm:ml-auto sm:w-auto"
+        role="group"
+        aria-label="Trade log filter"
+      >
+        {TRADE_LOG_KIND_FILTERS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className={`rounded px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+              tradeLogKindFilter === kind
+                ? 'bg-sky-500/20 text-sky-200'
+                : 'text-white/45 hover:text-white/75'
+            }`}
+            aria-pressed={tradeLogKindFilter === kind}
+            data-testid={`trade-log-filter-${kind}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              onFilterChange(kind)
+            }}
+          >
+            {kind}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export type SnapshotReturnStatsCardProps = {
   totalPnl: number
   snapshotReturnPct: number | null
@@ -512,10 +584,11 @@ export function PortfolioPerformancePanel({
     [portfolio, scenarios, asOfDate, displayCurrency, usdToChf, currentYear],
   )
 
-  const terminalNav = useMemo(
-    () => computePortfolioTerminalNav(summary, cashTabToday.amount),
-    [summary, cashTabToday.amount],
-  )
+  const terminalNav = useMemo(() => {
+    const positionsNav = computePortfolioTerminalNav(summary, 0)
+    if (scopeSymbol) return positionsNav
+    return computePortfolioTerminalNav(summary, cashTabToday.amount)
+  }, [summary, cashTabToday.amount, scopeSymbol])
 
   const tradesBySymbol = useMemo(() => {
     const m = new Map<string, PortfolioTrade[]>()
@@ -657,11 +730,11 @@ export function PortfolioPerformancePanel({
   })
 
   const snapshotReturnPct = useMemo(() => {
-    if (capitalStats.peakNet > 0 && Number.isFinite(summary.totalPnl)) {
-      return summary.totalPnl / capitalStats.peakNet
-    }
+    if (!Number.isFinite(summary.totalPnl)) return null
+    const denom = scopeSymbol ? capitalStats.currentNet : capitalStats.peakNet
+    if (denom > 0) return summary.totalPnl / denom
     return null
-  }, [capitalStats.peakNet, summary.totalPnl])
+  }, [scopeSymbol, capitalStats.peakNet, capitalStats.currentNet, summary.totalPnl])
 
   const breakdownContext = useMemo(
     () => ({
@@ -889,6 +962,19 @@ export function PortfolioPerformancePanel({
       scopeSymbol,
       perfCtx,
     ],
+  )
+
+  const tradeLogHasAnyEntries = useMemo(
+    () =>
+      buildFilteredPerformanceLogRows(
+        'all',
+        scopedTrades,
+        portfolioTrades,
+        bookExternalFlows,
+        scopeSymbol,
+        perfCtx,
+      ).length > 0,
+    [scopedTrades, portfolioTrades, bookExternalFlows, scopeSymbol, perfCtx],
   )
 
   const performanceLogHasWireNote = useMemo(
@@ -1648,53 +1734,20 @@ export function PortfolioPerformancePanel({
       ) : null}
 
       <section className="space-y-2">
-        <button
-          type="button"
-          className="flex w-full items-center gap-2 text-left text-xs font-semibold uppercase tracking-wide text-sky-300/80 hover:text-sky-200"
-          aria-expanded={tradeLogOpen}
-          onClick={() => setTradeLogOpen((o) => !o)}
-        >
-          <span
-            className={`text-[10px] text-white/40 transition-transform ${tradeLogOpen ? 'rotate-90' : ''}`}
-            aria-hidden
-          >
-            ▸
-          </span>
-          Trade log
-          {performanceLogRows.length > 0 ? (
-            <span className="font-normal normal-case tracking-normal text-white/40">
-              ({performanceLogRows.length})
-            </span>
-          ) : null}
-        </button>
-        {performanceLogRows.length === 0 ? (
+        <TradeLogSectionHeader
+          tradeLogOpen={tradeLogOpen}
+          onToggle={() => setTradeLogOpen((o) => !o)}
+          filteredCount={performanceLogRows.length}
+          tradeLogKindFilter={tradeLogKindFilter}
+          onFilterChange={setTradeLogKindFilter}
+        />
+        {!tradeLogHasAnyEntries ? (
           <p className="text-sm text-white/40">
             No trades yet. Use **+ Trade** or paste trades into your save file under{' '}
             <code className="text-emerald-300/80">portfolioTrades</code>.
           </p>
         ) : tradeLogOpen ? (
           <div className="space-y-2">
-            <div
-              className="inline-flex flex-wrap gap-0.5 rounded-md border border-white/10 p-0.5"
-              role="group"
-              aria-label="Trade log filter"
-            >
-              {(['all', 'equities', 'options', 'wires'] as const).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className={`rounded px-2.5 py-0.5 text-[11px] font-medium capitalize ${
-                    tradeLogKindFilter === kind
-                      ? 'bg-sky-500/20 text-sky-200'
-                      : 'text-white/45 hover:text-white/75'
-                  }`}
-                  aria-pressed={tradeLogKindFilter === kind}
-                  onClick={() => setTradeLogKindFilter(kind)}
-                >
-                  {kind}
-                </button>
-              ))}
-            </div>
             {tradeLogKindFilter === 'wires' ? (
               <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2">
                 <label className="text-[11px] text-white/45">
