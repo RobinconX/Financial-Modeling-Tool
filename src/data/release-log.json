@@ -1,5 +1,20 @@
 [
   {
+    "releasedAt": "2026-12-06",
+    "prodSha": "pending",
+    "headline": "Faster Performance TWR, net invested & Positions trade apply",
+    "notes": [
+      "Performance **return progression** and per-symbol **TWR** run in a Web Worker with session cache; the chart and symbol table stay responsive with an **Updating…** overlay while history loads.",
+      "**Net invested** and **peak net capital** follow open cost basis (buys net of sells) and align **peak net invested** / snapshot return with wire flows; **Clear** trades also clears leftover wires.",
+      "Single-ticker Performance excludes book-wide wires; per-symbol TWR matches the chart progression; wire-only books show the return chart before the first equity trade.",
+      "Trade log: **IBKR cash-transfer CSV** import for wires; **Ledger vs Positions** banner when ledger share counts diverge; Activity notes explain **Cash tab** vs settlement cash on the Value line.",
+      "**Projection pack** import picks sensible defaults when a file mixes projection and comparison saves; Overview / Runway flag **stale Budget** scenario links; surplus preview handles a missing linked scenario.",
+      "**Positions → Log trade** opens on Positions (not Performance) with **Apply to portfolio** — updates opening cash, **shares held**, and planned actions; oversell is blocked; uncheck to log only; delete reverts a prior apply.",
+      "Trade drawer on Positions no longer wipes **Shares** / **Price** while you type (stable quote maps passed from the parent)."
+    ],
+    "pending": true
+  },
+  {
     "releasedAt": "2026-11-29",
     "prodSha": "fd0c0e2530f73a598b6e4ff1cc33f779f44831fa",
     "headline": "Performance wires, Value & TWR, Cash tab currency",
