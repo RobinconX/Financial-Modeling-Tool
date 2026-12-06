@@ -210,6 +210,7 @@ export function prepareTradeRowForBook(
     trade = applyEquityTradeHoldingLink(trade, portfolio, scenarios)
     if (before && !trade.holdingId && !strippedHoldingLink) strippedHoldingLink = true
   }
+  trade = { ...trade, applyToPortfolio: false, applyActionTrims: undefined }
   return { trade, reassignedBook, strippedHoldingLink }
 }
 

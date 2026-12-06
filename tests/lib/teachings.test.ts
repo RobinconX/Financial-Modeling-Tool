@@ -115,6 +115,7 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.performance')?.body).toContain('Use position')
     expect(getGuide('portfolio.performance')?.body).toContain('Closed positions')
     expect(getGuide('portfolio.performance')?.body).toContain('Bulk import')
+    expect(getGuide('portfolio.performance')?.body).toContain('Apply to portfolio')
     const activityCash = getGuide('portfolio.performance.activity')
     expect(activityCash?.status).toBe('ready')
     expect(activityCash?.parentId).toBe('portfolio.performance')
