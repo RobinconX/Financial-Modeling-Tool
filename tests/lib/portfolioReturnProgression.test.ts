@@ -131,6 +131,43 @@ describe('buildFullReturnProgression', () => {
     expect(r.points.at(-1)?.positionsNav).toBeCloseTo(1100, 4)
   })
 
+  it('net invested follows open cost basis after partial sells at a gain', () => {
+    const trades = [
+      buy('AAPL', '2024-01-02', 30, 100),
+      {
+        ...buy('AAPL', '2024-01-10', 10, 100),
+        id: 'sell-1',
+        side: 'sell' as const,
+      },
+      {
+        ...buy('AAPL', '2024-01-20', 10, 100),
+        id: 'sell-2',
+        side: 'sell' as const,
+      },
+    ]
+    const histories = {
+      AAPL: [
+        { date: '2024-01-02', close: 100 },
+        { date: '2024-01-10', close: 150 },
+        { date: '2024-01-20', close: 150 },
+        { date: '2024-01-25', close: 150 },
+      ],
+    }
+    const r = buildFullReturnProgression({
+      trades,
+      portfolio,
+      scenarios,
+      historiesBySymbol: histories,
+      asOfDate: '2024-01-25',
+      perfCtx,
+    })
+    const last = r.points.at(-1)!
+    expect(last.netInvested).toBeGreaterThan(0)
+    expect(last.netInvested).toBeCloseTo(1000, 4)
+    expect(last.valueChartNav).not.toBeNull()
+    expect(last.netInvested!).toBeLessThan(last.valueChartNav!)
+  })
+
   it('past NAV follows history closes, not linked holding live quote', () => {
     const trades = [buy('AAPL', '2024-01-02', 10, 100)]
     const linkedBook: SavedPortfolio = {

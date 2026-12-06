@@ -206,6 +206,28 @@ export function ledgerSnapshotAt(
   return snap
 }
 
+/** Sum of open-position cost basis across symbols (average-cost ledger, display currency). */
+export function portfolioOpenCostBasisAt(
+  trades: readonly PortfolioTrade[],
+  asOfDate: string,
+  perfCtx?: PerfDisplayContext,
+): number {
+  const expanded = withAutoExpireTrades([...trades], asOfDate)
+  const bySymbol = new Map<string, PortfolioTrade[]>()
+  for (const t of expanded) {
+    if (t.tradeDate > asOfDate) continue
+    const list = bySymbol.get(t.symbol) ?? []
+    list.push(t)
+    bySymbol.set(t.symbol, list)
+  }
+  let total = 0
+  for (const list of bySymbol.values()) {
+    const snap = ledgerSnapshotAt(list, asOfDate, perfCtx)
+    if (snap.shares !== 0) total += snap.costBasis
+  }
+  return total
+}
+
 /** Open-position unrealized from ledger snapshot and mark value (long or short). */
 export function unrealizedPnlFromLedger(
   shares: number,
