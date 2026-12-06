@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import type {
   DisplayCurrency,
   PortfolioExternalCashFlow,
@@ -97,9 +104,24 @@ export function PortfolioTradeDrawer({
   const [wireDate, setWireDate] = useState(todayIsoDate())
   const [wireNote, setWireNote] = useState('')
   const [applyToPortfolio, setApplyToPortfolio] = useState(true)
+  /** Avoid re-seeding local form state when parent passes new object refs (portfolio, draft). */
+  const tradeFormSeedKeyRef = useRef<string | null>(null)
+  const wireFormSeedKeyRef = useRef<string | null>(null)
+  const applyPortfolioSeedRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      tradeFormSeedKeyRef.current = null
+      wireFormSeedKeyRef.current = null
+      applyPortfolioSeedRef.current = null
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open || logKind !== 'wire' || !flowDraft) return
+    const seedKey = flowDraft.id
+    if (wireFormSeedKeyRef.current === seedKey) return
+    wireFormSeedKeyRef.current = seedKey
     setWireDate(flowDraft.flowDate)
     setWireDirection(flowDraft.direction)
     setWireAmount(
@@ -112,6 +134,9 @@ export function PortfolioTradeDrawer({
 
   useEffect(() => {
     if (!open || !draft || logKind === 'wire') return
+    const seedKey = `${logKind}:${draft.id}`
+    if (tradeFormSeedKeyRef.current === seedKey) return
+    tradeFormSeedKeyRef.current = seedKey
     const byId = draft.holdingId
       ? equityHoldingForTradePrefill(portfolio, scenarios, {
           holdingId: draft.holdingId,
@@ -139,9 +164,15 @@ export function PortfolioTradeDrawer({
   }, [open, draft, portfolio, scenarios, quoteCurrencyBySymbol, logKind])
 
   useEffect(() => {
-    if (!open || logKind === 'wire') return
+    if (!open || logKind === 'wire') {
+      if (!open) applyPortfolioSeedRef.current = null
+      return
+    }
+    const seedKey = `${logKind}:${draft?.id ?? ''}`
+    if (applyPortfolioSeedRef.current === seedKey) return
+    applyPortfolioSeedRef.current = seedKey
     setApplyToPortfolio(true)
-  }, [open, logKind])
+  }, [open, logKind, draft?.id])
 
   useEffect(() => {
     if (logKind === 'equity') setInstrument('equity')
@@ -600,6 +631,7 @@ export function PortfolioTradeDrawer({
                 <button
                   key={s}
                   type="button"
+                  data-testid={`trade-drawer-side-${s}`}
                   className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize ${
                     side === s
                       ? s === 'buy'
