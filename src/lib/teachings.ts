@@ -1272,7 +1272,7 @@ Use **Edit** or **Delete** on any row in the trade log. When a trade was saved w
 
 **+ Trade** opens **Equity**, **Option**, or **Wire**. Wires are deposits and withdrawals for TWR (not Cash-tab year deposits).
 
-The **Trade log** lists trades and wires on one timeline. Filter **All | Equities | Options | Wires** (saved per book). **Equities** respect the scope select; the **Options** filter stays whole-book. **Wires** (and wire rows in **All**) appear only on **Whole portfolio** — they are hidden on one stock. Wire rows show **Deposit** or **Withdrawal** with amount in display currency; **Edit** and **Delete** in the log. Paste wire **CSV** when **Wires** is selected (whole portfolio only). **Implied** TWR cash top-ups appear in a compact list and the return-chart footnote — not as wires and not in deposit totals.
+The **Trade log** lists trades and wires on one timeline. Filter chips **All | Equities | Options | Wires** sit in the section header (right on wide screens, wrap below the title on narrow) so you can switch filters while the log is **collapsed**; the **(n)** count beside **Trade log** is the row count for the **active** filter (including **(0)**). Expand to see rows, edit, delete, or paste wire **CSV**. Choice is saved per book. **Equities** respect the scope select; the **Options** filter stays whole-book. **Wires** (and wire rows in **All**) appear only on **Whole portfolio** — they are hidden on one stock. Wire rows show **Deposit** or **Withdrawal** with amount in display currency; **Edit** and **Delete** in the log. Paste wire **CSV** when **Wires** is selected (whole portfolio only). **Implied** TWR cash top-ups appear in a compact list and the return-chart footnote — not as wires and not in deposit totals.
 
 ### Scope
 
