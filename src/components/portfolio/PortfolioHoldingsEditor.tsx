@@ -798,8 +798,8 @@ export function PortfolioHoldingsEditor({
         )}
         {propagateMode === 'cash' && renderPropagateDialog()}
 
-        <div className="hidden grid-cols-[5.5rem_6.5rem_minmax(0,1fr)_auto_auto] gap-2 px-0.5 text-[10px] uppercase tracking-wider text-white/40 sm:grid">
-          <span>Year</span>
+        <div className="hidden grid-cols-[10rem_6.5rem_minmax(0,1fr)_auto_auto] gap-2 px-0.5 text-[10px] uppercase tracking-wider text-white/40 sm:grid">
+          <span>Year · Mo</span>
           <span>Source</span>
           <span>Plan · already deposited · remaining</span>
           <span className="text-right">Cash after</span>
@@ -2162,7 +2162,7 @@ function DepositRow({
   return (
     <div
       data-portfolio-focus={isOpening ? 'opening-cash' : undefined}
-      className={`grid grid-cols-1 items-start gap-2 sm:grid-cols-[8.5rem_6.5rem_minmax(0,1fr)_auto_auto] sm:items-center ${
+      className={`grid grid-cols-1 items-start gap-2 sm:grid-cols-[10rem_6.5rem_minmax(0,1fr)_auto_auto] sm:items-center ${
         isOpening ? 'rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] px-0.5 py-1' : ''
       } ${highlighted ? 'ring-1 ring-amber-400/50 bg-amber-500/10' : ''}`}
     >
@@ -2174,9 +2174,9 @@ function DepositRow({
           </div>
         </div>
       ) : (
-        <div className="flex gap-1">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
           <input
-            className="input tabular-nums min-w-0 flex-1"
+            className="input tabular-nums !w-[4.75rem] shrink-0 px-2"
             type="number"
             min={minYear}
             step={1}
@@ -2189,7 +2189,7 @@ function DepositRow({
             aria-label="Deposit year"
           />
           <select
-            className="input !py-1.5 !text-xs w-[4.25rem] shrink-0"
+            className="input !w-[4.5rem] shrink-0 !px-2 !py-1.5 !text-xs"
             value={deposit.month ?? ''}
             onChange={(e) => {
               const raw = e.target.value

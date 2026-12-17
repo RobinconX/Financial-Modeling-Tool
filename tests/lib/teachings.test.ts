@@ -87,6 +87,7 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.cash')?.body).toContain('Missing budget scenario')
     expect(getGuide('portfolio.cash')?.body).toContain('Mo')
     expect(getGuide('portfolio.chart')?.body).toContain('15th')
+    expect(getGuide('portfolio.chart')?.body).toContain('floating panel')
     expect(getGuide('portfolio.positions')?.body).toContain('Units held')
     expect(getGuide('portfolio.performance')?.body).toContain('Whole portfolio')
     expect(getGuide('portfolio.performance')?.body).toContain('TWR')

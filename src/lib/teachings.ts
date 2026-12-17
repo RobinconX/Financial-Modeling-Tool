@@ -1007,7 +1007,7 @@ Same rules as **Positions → Intended actions**; multiple trades can share one 
 ### Cash in the grid
 
 - **Cash** row, **Now** only — click the pencil to edit **current cash (opening)** (same as the first row on the **Cash** tab)
-- **Now** and future **Cash** year columns show a blue **▸** — hover for a **cash ledger** through year-end: planned deposits, intended sells/buys, and a **running balance** after each step
+- **Now** and future **Cash** year columns show a blue **▸** — hover or tap for a **cash ledger** (opens in a floating panel, not clipped by the grid) through year-end: planned deposits, intended sells/buys, and a **running balance** after each step
 - Optional **Month** on deposits (**Cash** tab) and planned trades (grid or **Positions → Intended actions**) pins the ledger to the **15th** of that month; blank month keeps optimistic **(assumed)** ordering (deposits and sells before buys) within the year
 - Rows where cash goes negative show the **shortfall**. Past months still appear on the **Now** ledger when the full remaining deposit for the year counts in cash math
 - Surplus-linked deposits need a valid FX rate — otherwise the ledger shows **needs FX** instead of guessing a USD amount
