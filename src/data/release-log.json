@@ -1,14 +1,13 @@
 [
   {
     "releasedAt": "2026-12-17",
-    "prodSha": "pending",
+    "prodSha": "3256f68acc7ecae0bb9e5703674544ba9b1f7b49",
     "headline": "Cash liquidity ledger, planned month on deposits & trades",
     "notes": [
       "Portfolio **Chart → Value by year**: the **Cash** row shows a **▸** on **Now** and future years — hover for a dated liquidity ledger (opening cash, planned deposits, planned buys/sells) with **shortfall** callouts when cash would go negative.",
       "Optional **month** on Cash-tab **deposits** and planned **buys/sells** (Positions or grid editors); the ledger sorts dated rows on the **15th** of that month, with **(assumed)** markers when no month is set.",
       "Cash ledger tooltip is **portaled** so it stays fully visible; Cash tab **deposit** row layout is easier to scan."
-    ],
-    "pending": true
+    ]
   },
   {
     "releasedAt": "2026-12-06",
