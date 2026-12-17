@@ -20,7 +20,12 @@ import {
 } from './portfolioBookActuals'
 import { stripPortfolioActuals } from './portfolioActuals'
 import { normalizePortfolioCashStash } from './portfolioSharedCash'
-import { newDeposit, newHolding, normalizePortfolioCashModel } from './portfolio'
+import {
+  newDeposit,
+  newHolding,
+  normalizePlanMonth,
+  normalizePortfolioCashModel,
+} from './portfolio'
 
 export const PORTFOLIO_STORAGE_KEY = 'grok-lab.saved-portfolios.v1'
 /** Legacy UI-only key; still read so older sessions keep their selection. */
@@ -143,6 +148,8 @@ function normalizeDeposits(raw: Record<string, unknown>): PortfolioDeposit[] {
         if (Number.isFinite(already) && already > 0) {
           dep.alreadyDeposited = already
         }
+        const month = normalizePlanMonth(asNumber(d.month, NaN))
+        if (month != null) dep.month = month
         return dep
       })
       .filter((d): d is PortfolioDeposit => d != null)
@@ -210,6 +217,8 @@ function normalizePortfolio(raw: unknown): SavedPortfolio | null {
       const price = asNumberOrNull(a.price)
       if (price != null && price > 0) action.price = price
       if (typeof a.note === 'string') action.note = a.note
+      const month = normalizePlanMonth(asNumber(a.month, NaN))
+      if (month != null) action.month = month
       actions.push(action)
     }
   }

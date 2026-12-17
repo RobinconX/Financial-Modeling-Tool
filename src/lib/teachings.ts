@@ -1007,8 +1007,9 @@ Same rules as **Positions → Intended actions**; multiple trades can share one 
 ### Cash in the grid
 
 - **Cash** row, **Now** only — click the pencil to edit **current cash (opening)** (same as the first row on the **Cash** tab)
-- **Now** and future **Cash** year columns show a blue **▸** — hover for a **cash ledger** through year-end: planned deposits, intended sells/buys, and a **running balance** after each step (with **(assumed)** dates until month-level planning exists)
-- Deposits and sells are modeled **before** buys within the year so you can spot liquidity gaps; rows where cash goes negative show the **shortfall**
+- **Now** and future **Cash** year columns show a blue **▸** — hover for a **cash ledger** through year-end: planned deposits, intended sells/buys, and a **running balance** after each step
+- Optional **Month** on deposits (**Cash** tab) and planned trades (grid or **Positions → Intended actions**) pins the ledger to the **15th** of that month; blank month keeps optimistic **(assumed)** ordering (deposits and sells before buys) within the year
+- Rows where cash goes negative show the **shortfall**. Past months still appear on the **Now** ledger when the full remaining deposit for the year counts in cash math
 - Surplus-linked deposits need a valid FX rate — otherwise the ledger shows **needs FX** instead of guessing a USD amount
 - Past **Cash** year cells have no ledger (read-only values only)
 
@@ -1075,7 +1076,7 @@ In **Settings → Portfolio cash**, choose **Separate per portfolio** (default) 
 ### Cash & deposits
 
 - **Opening row** — **Current cash (Cash tab)** / **Current cash (opening)** for this calendar year (cannot be removed). Amounts you type are stored as **USD or CHF nominal** on the row (same as the portfolio **display currency** when you save); the other display currency uses **live USD/CHF spot**. **Performance → Activity** and **Chart Now** use this opening figure. **Performance → Value** uses **per-day settlement cash** from the Trade log (wires on their dates + trade proceeds); it does **not** add the opening row on every historical day — log a **wire** if that cash should move Value on a specific date.
-- **+ Deposit** — explicit year rows: **Fixed** amount or **% of net surplus** from a linked Budget scenario (needs FX when surplus is CHF and book is USD)
+- **+ Deposit** — explicit year rows: **Fixed** amount or **% of net surplus** from a linked Budget scenario (needs FX when surplus is CHF and book is USD); optional **Mo** month (blank = year-only plan)
 - **Perpetual yearly** — after the last explicit deposit year, repeat a fixed or surplus-linked amount each year
 - **Copy cash…** — per-portfolio mode only: push opening + deposits + perpetual row to other books
 

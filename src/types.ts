@@ -527,6 +527,8 @@ export type PortfolioDeposit = {
    * only adds the remainder so opening cash is not double-counted.
    */
   alreadyDeposited?: number
+  /** Optional calendar month 1–12; omit for year-only timing (ledger uses assumed ordering). */
+  month?: number | null
 }
 
 /**
@@ -569,6 +571,8 @@ export type PortfolioAction = {
    */
   price?: number | null
   note?: string
+  /** Optional calendar month 1–12; omit for year-only timing (ledger uses assumed ordering). */
+  month?: number | null
 }
 
 /**

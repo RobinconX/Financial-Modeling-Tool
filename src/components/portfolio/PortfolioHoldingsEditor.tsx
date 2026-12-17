@@ -38,6 +38,7 @@ import {
 } from '../../lib/portfolio'
 import {
   isStaleIncomeCostScenarioId,
+  MONTH_LABELS,
   scenarioDisplayName,
   scenarioTotals,
 } from '../../lib/incomeCost'
@@ -2161,7 +2162,7 @@ function DepositRow({
   return (
     <div
       data-portfolio-focus={isOpening ? 'opening-cash' : undefined}
-      className={`grid grid-cols-1 items-start gap-2 sm:grid-cols-[5.5rem_6.5rem_minmax(0,1fr)_auto_auto] sm:items-center ${
+      className={`grid grid-cols-1 items-start gap-2 sm:grid-cols-[8.5rem_6.5rem_minmax(0,1fr)_auto_auto] sm:items-center ${
         isOpening ? 'rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06] px-0.5 py-1' : ''
       } ${highlighted ? 'ring-1 ring-amber-400/50 bg-amber-500/10' : ''}`}
     >
@@ -2173,18 +2174,43 @@ function DepositRow({
           </div>
         </div>
       ) : (
-        <input
-          className="input tabular-nums"
-          type="number"
-          min={minYear}
-          step={1}
-          value={yearText}
-          onChange={(e) => setYearText(e.target.value)}
-          onBlur={commitYear}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur()
-          }}
-        />
+        <div className="flex gap-1">
+          <input
+            className="input tabular-nums min-w-0 flex-1"
+            type="number"
+            min={minYear}
+            step={1}
+            value={yearText}
+            onChange={(e) => setYearText(e.target.value)}
+            onBlur={commitYear}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            aria-label="Deposit year"
+          />
+          <select
+            className="input !py-1.5 !text-xs w-[4.25rem] shrink-0"
+            value={deposit.month ?? ''}
+            onChange={(e) => {
+              const raw = e.target.value
+              if (!raw) {
+                if (deposit.month != null) onCommit({ month: null })
+                return
+              }
+              const m = Number(raw)
+              if (m >= 1 && m <= 12 && m !== deposit.month) onCommit({ month: m })
+            }}
+            title="Optional month (blank = year-only)"
+            aria-label="Deposit month"
+          >
+            <option value="">Mo</option>
+            {MONTH_LABELS.map((label, i) => (
+              <option key={label} value={i + 1}>
+                {label.slice(0, 3)}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
 
       <select
