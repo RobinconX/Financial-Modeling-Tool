@@ -27,6 +27,8 @@ import type {
   SavedPortfolio,
   SavedScenario,
 } from '../../types'
+import type { DepositResolveContext } from '../../lib/portfolio'
+import { CashLiquidityTooltip } from './CashLiquidityTooltip'
 import { OpeningCashInlineEditor } from './OpeningCashInlineEditor'
 import { PortfolioYearActionsEditor } from './PortfolioYearActionsEditor'
 
@@ -37,6 +39,9 @@ type Props = {
   displayCurrency?: DisplayCurrency
   usdToChf?: number | null
   contributions?: PortfolioContributionsState | null
+  depositCtx?: DepositResolveContext | null
+  /** Unresolved cash rows for liquidity tooltips (surplus / CHF need-FX detection). */
+  cashTimelinePortfolio?: SavedPortfolio | null
   onChange?: (patch: Partial<SavedPortfolio>) => void
   /** Chart table → Cash / Positions / Growth workspace tab */
   onPositionNavigate?: (row: PortfolioGridRow) => void
@@ -92,10 +97,13 @@ export function PortfolioValueTable({
   displayCurrency = 'USD',
   usdToChf = null,
   contributions = null,
+  depositCtx = null,
+  cashTimelinePortfolio = null,
   onChange,
   onPositionNavigate,
 }: Props) {
   const currentYear = new Date().getFullYear()
+  const cashPlanPortfolio = cashTimelinePortfolio ?? portfolio
   const showNow = portfolio != null
   const canEdit = portfolio != null && onChange != null
   const [sortKey, setSortKey] = useState<PortfolioValueTableSortKey>('value')
@@ -312,19 +320,28 @@ export function PortfolioValueTable({
       return renderEquityYearCell(row, year, v, tipSide)
     }
     if (row.kind === 'cash') {
-      const title = cellTitle(row, year, false)
-      return renderReadOnlyValue(v, title, tipSide, 'Cash note this year')
+      if (portfolio && cashPlanPortfolio && year >= currentYear) {
+        return (
+          <span className="group/cell inline-flex items-center gap-0.5">
+            {v == null ? <span className="text-white/20">—</span> : fmt(v)}
+            <CashLiquidityTooltip
+              portfolio={cashPlanPortfolio}
+              scenarios={scenarios}
+              column="year"
+              year={year}
+              displayCurrency={displayCurrency}
+              usdToChf={usdToChf}
+              depositCtx={depositCtx}
+              fmt={fmt}
+              side={tipSide}
+              currentYear={currentYear}
+            />
+          </span>
+        )
+      }
+      return v == null ? <span className="text-white/20">—</span> : fmt(v)
     }
     return renderReadOnlyValue(v, undefined, tipSide)
-  }
-
-  function cellTitle(
-    row: PortfolioGridRow,
-    year: number | null,
-    isNow: boolean,
-  ): string | undefined {
-    if (!portfolio) return undefined
-    return valueCellHint(row, year, isNow, portfolio, scenarios, fmt)
   }
 
   return (
@@ -422,7 +439,8 @@ export function PortfolioValueTable({
                 </td>
                 {pastYears.map(({ y, i }) => {
                   const v = row.values[i] ?? null
-                  const tipSide = row.kind === 'equity' ? 'bottom' : 'top'
+                  const tipSide =
+                    row.kind === 'equity' ? 'bottom' : row.kind === 'cash' ? 'bottom' : 'top'
                   return (
                     <td key={`${row.key}-${y}`} className={cellClass(row, v)}>
                       {renderYearCell(row, y, v, tipSide)}
@@ -432,14 +450,42 @@ export function PortfolioValueTable({
                 {showNow && nowByKey && (
                   <td className={cellClass(row, nowByKey.get(row.key) ?? null, true)}>
                     {row.kind === 'cash' && canEdit && portfolio ? (
-                      <OpeningCashInlineEditor
-                        portfolio={portfolio}
-                        displayCurrency={displayCurrency}
-                        usdToChf={usdToChf}
-                        valueUsdBook={nowByKey.get(row.key) ?? null}
-                        onChange={onChange!}
-                        fmt={fmt}
-                      />
+                      <span className="group/cell inline-flex items-center gap-0.5">
+                        <OpeningCashInlineEditor
+                          portfolio={portfolio}
+                          displayCurrency={displayCurrency}
+                          usdToChf={usdToChf}
+                          valueUsdBook={nowByKey.get(row.key) ?? null}
+                          onChange={onChange!}
+                          fmt={fmt}
+                        />
+                        <CashLiquidityTooltip
+                          portfolio={cashPlanPortfolio ?? portfolio}
+                          scenarios={scenarios}
+                          column="now"
+                          displayCurrency={displayCurrency}
+                          usdToChf={usdToChf}
+                          depositCtx={depositCtx}
+                          fmt={fmt}
+                          side="bottom"
+                          currentYear={currentYear}
+                        />
+                      </span>
+                    ) : row.kind === 'cash' && portfolio ? (
+                      <span className="group/cell inline-flex items-center gap-0.5">
+                        {renderReadOnlyValue(nowByKey.get(row.key) ?? null)}
+                        <CashLiquidityTooltip
+                          portfolio={cashPlanPortfolio ?? portfolio}
+                          scenarios={scenarios}
+                          column="now"
+                          displayCurrency={displayCurrency}
+                          usdToChf={usdToChf}
+                          depositCtx={depositCtx}
+                          fmt={fmt}
+                          side="top"
+                          currentYear={currentYear}
+                        />
+                      </span>
                     ) : (
                       renderReadOnlyValue(nowByKey.get(row.key) ?? null)
                     )}
@@ -447,7 +493,8 @@ export function PortfolioValueTable({
                 )}
                 {futureYears.map(({ y, i }) => {
                   const v = row.values[i] ?? null
-                  const tipSide = row.kind === 'equity' ? 'bottom' : 'top'
+                  const tipSide =
+                    row.kind === 'equity' ? 'bottom' : row.kind === 'cash' ? 'bottom' : 'top'
                   return (
                     <td key={`${row.key}-${y}`} className={cellClass(row, v)}>
                       {renderYearCell(row, y, v, tipSide)}

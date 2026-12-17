@@ -1351,6 +1351,11 @@ export function PortfolioView({
                     displayCurrency={activeCurrency}
                     usdToChf={usdToChf}
                     contributions={contributionsForSelected}
+                    depositCtx={{
+                      incomeCostLines,
+                      usdToChf,
+                    }}
+                    cashTimelinePortfolio={selectedForCash ?? selected}
                     onChange={(patch) => updatePortfolio(selected.id, patch)}
                     onPositionNavigate={handleChartPositionNavigate}
                   />

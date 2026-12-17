@@ -1007,7 +1007,10 @@ Same rules as **Positions → Intended actions**; multiple trades can share one 
 ### Cash in the grid
 
 - **Cash** row, **Now** only — click the pencil to edit **current cash (opening)** (same as the first row on the **Cash** tab)
-- Other **Cash** year cells stay read-only hints (deposits and how trades affect cash)
+- **Now** and future **Cash** year columns show a blue **▸** — hover for a **cash ledger** through year-end: planned deposits, intended sells/buys, and a **running balance** after each step (with **(assumed)** dates until month-level planning exists)
+- Deposits and sells are modeled **before** buys within the year so you can spot liquidity gaps; rows where cash goes negative show the **shortfall**
+- Surplus-linked deposits need a valid FX rate — otherwise the ledger shows **needs FX** instead of guessing a USD amount
+- Past **Cash** year cells have no ledger (read-only values only)
 
 **Now** for holdings still reflects shares held today; planned buys/sells apply from their year onward.
 
