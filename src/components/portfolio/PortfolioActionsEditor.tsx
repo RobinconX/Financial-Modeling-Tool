@@ -14,6 +14,7 @@ import {
   equityShareCountLabel,
   instrumentTypeForHolding,
 } from '../../lib/instrumentType'
+import { MONTH_LABELS } from '../../lib/incomeCost'
 
 type Props = {
   portfolio: SavedPortfolio
@@ -227,6 +228,30 @@ export function PortfolioActionRow({
             if (Math.floor(y) !== action.year) onCommit({ year: Math.floor(y) })
           }}
         />
+      </div>
+      <div className="w-[4.25rem]">
+        <label className="label !mb-0.5 !text-[9px]">Month</label>
+        <select
+          className="input !py-1 !text-xs"
+          value={action.month ?? ''}
+          onChange={(e) => {
+            const raw = e.target.value
+            if (!raw) {
+              if (action.month != null) onCommit({ month: null })
+              return
+            }
+            const m = Number(raw)
+            if (m >= 1 && m <= 12 && m !== action.month) onCommit({ month: m })
+          }}
+          title="Optional (blank = year-only)"
+        >
+          <option value="">—</option>
+          {MONTH_LABELS.map((label, i) => (
+            <option key={label} value={i + 1}>
+              {label.slice(0, 3)}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="w-[5.5rem]">
         <label className="label !mb-0.5 !text-[9px]">{shareCountLabel}</label>

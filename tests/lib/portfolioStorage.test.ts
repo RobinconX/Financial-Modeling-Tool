@@ -149,6 +149,54 @@ describe('portfolioStorage load normalization — legacy cash and deposits', () 
     ])
   })
 
+  it('loads optional month on deposits and actions; ignores invalid months', () => {
+    seedRawPortfolios([
+      minimalPortfolio({
+        deposits: [
+          { id: 'd1', year: 2027, amount: 100, month: 6 },
+          { id: 'd2', year: 2028, amount: 50, month: 0 },
+          { id: 'd3', year: 2029, amount: 25 },
+        ],
+        actions: [
+          {
+            id: 'a1',
+            type: 'buy',
+            holdingId: 'h1',
+            year: 2027,
+            shares: 10,
+            month: 12,
+          },
+          {
+            id: 'a2',
+            type: 'sell',
+            holdingId: 'h1',
+            year: 2027,
+            shares: 5,
+            month: 99,
+          },
+        ],
+        holdings: [
+          {
+            id: 'h1',
+            symbol: 'AAA',
+            name: 'AAA',
+            sharesHeld: 0,
+            scenarioId: null,
+            manualOnly: true,
+            manualValue: 0,
+            sortOrder: 0,
+          },
+        ],
+      }),
+    ])
+    const p = loadPortfolios()[0]!
+    expect(p.deposits.find((d) => d.id === 'd1')?.month).toBe(6)
+    expect(p.deposits.find((d) => d.id === 'd2')?.month).toBeUndefined()
+    expect(p.deposits.find((d) => d.id === 'd3')?.month).toBeUndefined()
+    expect(p.actions.find((a) => a.id === 'a1')?.month).toBe(12)
+    expect(p.actions.find((a) => a.id === 'a2')?.month).toBeUndefined()
+  })
+
   it('uses deposits array and ignores cashByYear when both are present', () => {
     seedRawPortfolios([
       minimalPortfolio({

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { computeAnchoredPanelPosition } from './anchoredPortalPosition'
 
 type Props = {
   label: string
@@ -20,9 +21,6 @@ type Props = {
 }
 
 type PanelPos = { top: number; left: number }
-
-const VIEWPORT_PAD = 8
-const GAP = 6
 
 /** Click-to-open panel portaled to body so table overflow cannot clip it. */
 export function AnchorPopover({
@@ -72,43 +70,11 @@ export function AnchorPopover({
       if (!anchor || !panel) return null
 
       const rect = anchor.getBoundingClientRect()
-      const panelW = panel.offsetWidth
-      const panelH = panel.offsetHeight
-      const maxW = window.innerWidth - VIEWPORT_PAD * 2
-      const maxH = window.innerHeight - VIEWPORT_PAD * 2
-
-      const spaceBelow = window.innerHeight - rect.bottom - GAP
-      const spaceAbove = rect.top - GAP
-      let useSide = side
-      if (useSide === 'top' && panelH > spaceAbove && spaceBelow > spaceAbove) {
-        useSide = 'bottom'
-      } else if (useSide === 'bottom' && panelH > spaceBelow && spaceAbove > spaceBelow) {
-        useSide = 'top'
-      }
-
-      let left =
-        align === 'end'
-          ? rect.right - panelW
-          : align === 'center'
-            ? rect.left + rect.width / 2 - panelW / 2
-            : rect.left
-      left = Math.max(VIEWPORT_PAD, Math.min(left, window.innerWidth - panelW - VIEWPORT_PAD))
-
-      let top =
-        useSide === 'bottom'
-          ? rect.bottom + GAP
-          : rect.top - GAP - panelH
-
-      top = Math.max(VIEWPORT_PAD, Math.min(top, window.innerHeight - panelH - VIEWPORT_PAD))
-
-      if (panelH > maxH) {
-        top = VIEWPORT_PAD
-      }
-      if (panelW > maxW) {
-        left = VIEWPORT_PAD
-      }
-
-      return { top, left }
+      const pos = computeAnchoredPanelPosition(rect, panel.offsetWidth, panel.offsetHeight, {
+        align,
+        side,
+      })
+      return { top: pos.top, left: pos.left }
     }
 
     function update() {

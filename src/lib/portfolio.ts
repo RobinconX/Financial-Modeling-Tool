@@ -77,6 +77,21 @@ export function resolveAlreadyDeposited(
   return fixedAmountToUsd(raw, d.currency, ctx?.usdToChf)
 }
 
+/** Optional plan month 1–12; invalid or missing returns null. */
+export function normalizePlanMonth(raw: number | null | undefined): number | null {
+  if (raw == null || !Number.isFinite(raw)) return null
+  const m = Math.floor(raw)
+  if (m < 1 || m > 12) return null
+  return m
+}
+
+/** Day-of-month used when a deposit or action has an explicit plan month (UTC). */
+export const PLAN_MONTH_ASSUMED_DAY = 15
+
+export function isoDateForPlanMonth(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(PLAN_MONTH_ASSUMED_DAY).padStart(2, '0')}`
+}
+
 /** Planned deposit minus already deposited (USD book), floored at 0. */
 export function remainingDepositAmount(
   d: PortfolioDeposit,
