@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { DisplayCurrency, SavedPortfolio, SavedScenario } from '../../types'
-import { InlineDetailTooltip } from '../common/InlineDetailTooltip'
+import { PortaledDetailTooltip } from '../common/PortaledDetailTooltip'
 import { toDisplay } from '../../lib/fx'
 import {
   buildCashLiquidityTimeline,
@@ -51,12 +51,12 @@ export function CashLiquidityTooltip({
   const fmtBal = (usd: number) => fmt(toDisplay(usd, displayCurrency, usdToChf))
 
   return (
-    <InlineDetailTooltip
+    <PortaledDetailTooltip
       label={timeline.title}
       align="end"
       side={side}
       trigger="▸"
-      panelClassName="!w-[min(22rem,calc(100vw-2rem))] max-h-80 overflow-y-auto !z-[200]"
+      panelClassName="max-h-80"
     >
       <span className="mb-2 block text-[11px] font-medium text-white/90">{timeline.title}</span>
       {timeline.firstDeficit ? (
@@ -108,6 +108,6 @@ export function CashLiquidityTooltip({
       <span className="mt-2 block border-t border-white/10 pt-1.5 text-[11px] font-medium text-white/85">
         End {fmtBal(timeline.endBalanceUsd)}
       </span>
-    </InlineDetailTooltip>
+    </PortaledDetailTooltip>
   )
 }
