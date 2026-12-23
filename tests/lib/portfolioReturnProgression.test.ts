@@ -393,6 +393,13 @@ describe('buildFullReturnProgression', () => {
       perfCtx,
       externalFlows: wires,
     })
+    expect(r.points[0]?.date).toBe('2024-01-15')
+    const wireOnlyDay = r.points.find((p) => p.date === '2024-01-15')
+    expect(wireOnlyDay?.valueChartNav).toBeCloseTo(15_000, 4)
+    expect(wireOnlyDay?.positionsNav).toBeCloseTo(0, 4)
+    expect(wireOnlyDay?.twrPct).toBeCloseTo(0, 6)
+    const preTradeDay = r.points.find((p) => p.date === '2024-02-01')
+    expect(preTradeDay?.valueChartNav).toBeCloseTo(15_000, 4)
     const firstPoint = r.points.find((p) => p.date === '2024-03-01')
     expect(firstPoint?.netInvested).toBeCloseTo(15_000, 4)
   })
