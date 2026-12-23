@@ -384,6 +384,7 @@ describe('teachings registry', () => {
     })
     expect(listChildGuides('settings.portfolio').map((c) => c.id)).toEqual([
       'settings.portfolioCash',
+      'settings.portfolioPositions',
       'settings.portfolioActuals',
       'settings.portfolioComparablesTrades',
     ])
@@ -403,6 +404,7 @@ describe('teachings registry', () => {
     const portfolioNode = settingsRoot.children.find((c) => c.guide.id === 'settings.portfolio')
     expect(portfolioNode?.children.map((c) => c.guide.id)).toEqual([
       'settings.portfolioCash',
+      'settings.portfolioPositions',
       'settings.portfolioActuals',
       'settings.portfolioComparablesTrades',
     ])

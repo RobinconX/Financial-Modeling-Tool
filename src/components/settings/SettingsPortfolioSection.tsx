@@ -11,6 +11,7 @@ import {
 import { useState } from 'react'
 import type { PortfolioActualsMode } from '../../lib/portfolioActualsMode'
 import type { PortfolioCashMode } from '../../lib/portfolioCashMode'
+import type { PortfolioPositionsMode } from '../../lib/portfolioPositionsMode'
 import type {
   PortfolioActualsState,
   PortfolioContributionsState,
@@ -23,6 +24,9 @@ type Props = {
   onRequestCashMode: (mode: PortfolioCashMode) => void
   sharedCash: PortfolioSharedCashState
   cashModeError: string | null
+  portfolioPositionsMode: PortfolioPositionsMode
+  onRequestPositionsMode: (mode: PortfolioPositionsMode) => void
+  positionsModeError: string | null
   portfolioActualsMode: PortfolioActualsMode
   onRequestActualsMode: (mode: PortfolioActualsMode) => void
   portfolioActuals: PortfolioActualsState
@@ -36,6 +40,9 @@ export function SettingsPortfolioSection({
   onRequestCashMode,
   sharedCash,
   cashModeError,
+  portfolioPositionsMode,
+  onRequestPositionsMode,
+  positionsModeError,
   portfolioActualsMode,
   onRequestActualsMode,
   portfolioActuals,
@@ -104,6 +111,57 @@ export function SettingsPortfolioSection({
           </p>
         ) : null}
         {cashModeError ? <p className="text-sm text-amber-300/90">{cashModeError}</p> : null}
+      </div>
+
+      <div
+        className="space-y-3 border-t border-white/[0.08] pt-4"
+        data-guide-anchor="settings.portfolioPositions"
+      >
+        <div className="flex items-center gap-1.5">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-amber-300/80">
+            Positions
+          </h4>
+          <FeatureGuideButton id="settings.portfolioPositions" />
+        </div>
+        <p className="text-sm text-white/50">
+          Each book has its own holdings, or one shared list for every book. Planned actions stay
+          per portfolio.
+        </p>
+        <div
+          className="inline-flex gap-1 border-b border-white/10"
+          role="group"
+          aria-label="Portfolio positions mode"
+        >
+          {(
+            [
+              { id: 'perPortfolio' as const, label: 'Separate per portfolio' },
+              { id: 'shared' as const, label: 'Shared positions' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={busy}
+              onClick={() => onRequestPositionsMode(opt.id)}
+              className={`-mb-px border-b-2 px-2.5 py-1 text-xs font-medium transition ${
+                portfolioPositionsMode === opt.id
+                  ? 'border-emerald-400 text-white'
+                  : 'border-transparent text-white/50 hover:text-white/80'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        {portfolioPositionsMode === 'shared' ? (
+          <p className="text-[11px] text-white/40">
+            Edits on <span className="text-white/70">Portfolio → Positions</span> apply to every
+            book; planned buy/sell actions stay per portfolio.
+          </p>
+        ) : null}
+        {positionsModeError ? (
+          <p className="text-sm text-amber-300/90">{positionsModeError}</p>
+        ) : null}
       </div>
 
       <div
