@@ -1,6 +1,16 @@
 [
   {
     "releasedAt": "2026-12-24",
+    "prodSha": "pending",
+    "headline": "Cash hover fixes for CHF and chart totals",
+    "notes": [
+      "Swiss franc cash on the hover card no longer gets converted twice.",
+      "Start and End on the cash hover card now match the Cash row in the chart, with each year picking up where the last one left off."
+    ],
+    "pending": true
+  },
+  {
+    "releasedAt": "2026-12-24",
     "prodSha": "ee764b1fbf400db9fc9f612cceefea39c30d3e78",
     "headline": "Cash hover polish, shared positions & pre-trade performance",
     "notes": [
