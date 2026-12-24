@@ -1,0 +1,19 @@
+---
+description: USD book vs display currency — avoid double FX when formatting money
+alwaysApply: true
+---
+
+# Currency / FX display
+
+Portfolio **cash and position values are stored and summed in USD book units**. `DisplayCurrency` (USD or CHF) is presentation only via `toDisplay` / `fromDisplay` / `amountToDisplay` in `src/lib/fx.ts`.
+
+## Invariant
+
+- **One conversion at format time:** `formatMoney(toDisplay(usdBook, displayCurrency, usdToChf), displayCurrency)` (see `PortfolioValueTable` `fmt`).
+- **Never** wrap a helper that already calls `toDisplay` (e.g. parent `fmt(usd)`) with another `toDisplay(...)`. That double-applies CHF rate and breaks CHF nominal opening cash.
+
+## When touching money UI or FX
+
+1. Trace each rendered amount: is the number **USD book** or **user-entered nominal** (CHF deposit row)? Book → `toDisplay` once; nominal same-as-display → `amountToDisplay` or `openingCashDisplay`.
+2. Audit tooltips, banners, table cells, and exports in **CHF display mode** alongside USD.
+3. Add or extend a **CHF display test** (e.g. `tests/lib/openingCashCurrency.test.ts`, `tests/lib/cashLiquidityTooltipDisplay.test.ts`) when changing cash, deposits, or formatting paths.
