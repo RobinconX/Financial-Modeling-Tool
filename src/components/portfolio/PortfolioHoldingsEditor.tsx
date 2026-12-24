@@ -83,10 +83,13 @@ type Props = {
   incomeCostLines?: CashflowLine[]
   /** Other portfolios for “copy cash & positions to…” */
   otherPortfolios?: SavedPortfolio[]
-  onUpdateOtherPortfolio?: (id: string, patch: Partial<SavedPortfolio>) => boolean
+  onPropagateToOtherPortfolio?: (id: string, patch: Partial<SavedPortfolio>) => boolean
   /** One shared cash plan for every portfolio */
   sharedCashMode?: boolean
   sharedCashError?: string | null
+  /** One shared holdings list for every portfolio */
+  sharedPositionsMode?: boolean
+  sharedPositionsError?: string | null
   /** From Chart value table → expand, scroll, highlight */
   focusHoldingId?: string | null
   focusOpeningCash?: boolean
@@ -119,9 +122,11 @@ export function PortfolioHoldingsEditor({
   incomeCostScenarios = [],
   incomeCostLines = [],
   otherPortfolios = [],
-  onUpdateOtherPortfolio,
+  onPropagateToOtherPortfolio,
   sharedCashMode = false,
   sharedCashError = null,
+  sharedPositionsMode = false,
+  sharedPositionsError = null,
   focusHoldingId = null,
   onLogTrade,
   focusOpeningCash = false,
@@ -576,7 +581,7 @@ export function PortfolioHoldingsEditor({
   }
 
   function applyPropagate() {
-    if (!onUpdateOtherPortfolio || !propagateMode) return
+    if (!onPropagateToOtherPortfolio || !propagateMode) return
     const fields: PropagatePortfolioFields =
       propagateMode === 'cash'
         ? { cash: true }
@@ -590,7 +595,7 @@ export function PortfolioHoldingsEditor({
     for (const t of targets) {
       const next = applyPortfolioValuesToTarget(portfolio, t, fields)
       if (
-        onUpdateOtherPortfolio(t.id, {
+        onPropagateToOtherPortfolio(t.id, {
           deposits: next.deposits,
           perpetualYearlyDeposit: next.perpetualYearlyDeposit,
           holdings: next.holdings,
@@ -612,7 +617,7 @@ export function PortfolioHoldingsEditor({
   }
 
   function renderPropagateDialog() {
-    if (!propagateMode || otherPortfolios.length === 0 || !onUpdateOtherPortfolio) return null
+    if (!propagateMode || otherPortfolios.length === 0 || !onPropagateToOtherPortfolio) return null
     const isCash = propagateMode === 'cash'
     return (
       <div className="space-y-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
@@ -777,7 +782,7 @@ export function PortfolioHoldingsEditor({
             <FeatureGuideButton id="portfolio.cash" />
           </div>
           <div className="flex flex-wrap gap-1">
-            {otherPortfolios.length > 0 && onUpdateOtherPortfolio && !sharedCashMode && (
+            {otherPortfolios.length > 0 && onPropagateToOtherPortfolio && !sharedCashMode && (
               <button
                 type="button"
                 className="btn-ghost !py-1 !text-xs"
@@ -934,6 +939,14 @@ export function PortfolioHoldingsEditor({
 
       {showPositions && (
       <>
+      {sharedPositionsMode ? (
+        <p className="text-[11px] text-white/40">
+          Same positions for every portfolio. Planned buy/sell actions stay on each book.
+        </p>
+      ) : null}
+      {sharedPositionsError ? (
+        <p className="text-[11px] text-amber-300/90">{sharedPositionsError}</p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="section-title text-amber-300/90">Holdings</h3>
@@ -988,7 +1001,9 @@ export function PortfolioHoldingsEditor({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {otherPortfolios.length > 0 && onUpdateOtherPortfolio && (
+          {otherPortfolios.length > 0 &&
+            onPropagateToOtherPortfolio &&
+            !sharedPositionsMode && (
             <button
               type="button"
               className="btn-ghost !py-1.5 !text-xs"

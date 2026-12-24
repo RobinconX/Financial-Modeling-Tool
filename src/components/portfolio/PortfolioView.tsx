@@ -15,6 +15,8 @@ import type {
   PortfolioGridRow,
 } from '../../types'
 import type { PortfolioCashMode } from '../../lib/portfolioCashMode'
+import type { PortfolioPositionsMode } from '../../lib/portfolioPositionsMode'
+import type { PortfolioSharedPositionsState } from '../../types'
 import type { PortfolioActualsMode } from '../../lib/portfolioActualsMode'
 import {
   applyContributionsStateToPortfolio,
@@ -160,7 +162,7 @@ type Props = {
   createPortfolio: (name?: string) => SavedPortfolio | null
   updatePortfolio: (id: string, patch: Partial<SavedPortfolio>) => boolean
   deletePortfolio: (id: string) => boolean
-  copyPortfolio: (id: string, name: string) => SavedPortfolio | null
+  copyPortfolio: (id: string, name: string, sourceOverride?: SavedPortfolio) => SavedPortfolio | null
   reorderPortfolios: (orderedIds: string[]) => boolean
   incomeCostScenarios?: CashflowScenario[]
   incomeCostLines?: CashflowLine[]
@@ -177,6 +179,13 @@ type Props = {
   onSharedCashPatch: (patch: {
     deposits?: PortfolioSharedCashState['deposits']
     perpetualYearlyDeposit?: PortfolioSharedCashState['perpetualYearlyDeposit']
+  }) => boolean
+  portfolioPositionsMode: PortfolioPositionsMode
+  sharedPositions: PortfolioSharedPositionsState
+  sharedPositionsError: string | null
+  onSharedPositionsPatch: (patch: {
+    holdings?: PortfolioSharedPositionsState['holdings']
+    holdingSort?: PortfolioSharedPositionsState['holdingSort'] | null
   }) => boolean
   portfolioActualsMode: PortfolioActualsMode
   portfolioTrades: PortfolioTradesState
@@ -213,6 +222,10 @@ export function PortfolioView({
   sharedCash,
   sharedCashError,
   onSharedCashPatch,
+  portfolioPositionsMode,
+  sharedPositions: _sharedPositions,
+  sharedPositionsError,
+  onSharedPositionsPatch,
   portfolioActualsMode,
   portfolioTrades,
   portfolioTradesError,
@@ -540,11 +553,13 @@ export function PortfolioView({
   const selectedForCash =
     portfoliosForCash.find((p) => p.id === selectedId) ?? selected
 
+  const selectedForEditor =
+    portfoliosForCash.find((p) => p.id === selectedId) ?? selected
+
   const portfolioForTradeApply = useMemo(() => {
-    if (!selected) return null
-    const cashDeposits = selectedForCash?.deposits ?? selected.deposits
-    return { ...selected, deposits: cashDeposits }
-  }, [selected, selectedForCash?.deposits])
+    if (!selectedForEditor) return null
+    return selectedForEditor
+  }, [selectedForEditor])
 
   const bookTradesForSelected = useMemo(
     () => (selected ? tradesForPortfolio(portfolioTrades, selected.id) : []),
@@ -565,22 +580,36 @@ export function PortfolioView({
         ) {
           return false
         }
-        return updatePortfolio(selected.id, {
-          holdings: p.holdings,
-          actions: p.actions,
-        })
       }
-      return updatePortfolio(selected.id, {
-        holdings: p.holdings,
+      if (portfolioPositionsMode === 'shared') {
+        if (
+          !onSharedPositionsPatch({
+            holdings: p.holdings,
+            holdingSort: p.holdingSort ?? null,
+          })
+        ) {
+          return false
+        }
+      }
+      const bookPatch: Partial<SavedPortfolio> = {
         actions: p.actions,
-        deposits: p.deposits,
-      })
+      }
+      if (portfolioCashMode !== 'shared') {
+        bookPatch.deposits = p.deposits
+        bookPatch.perpetualYearlyDeposit = p.perpetualYearlyDeposit
+      }
+      if (portfolioPositionsMode !== 'shared') {
+        bookPatch.holdings = p.holdings
+      }
+      return updatePortfolio(selected.id, bookPatch)
     },
     [
       selected,
       onReplaceTrades,
       portfolioCashMode,
+      portfolioPositionsMode,
       onSharedCashPatch,
+      onSharedPositionsPatch,
       updatePortfolio,
     ],
   )
@@ -623,37 +652,14 @@ export function PortfolioView({
       )
       if (!planned) return false
       setTradeApplyError(null)
-      if (!onReplaceTrades(planned.trades)) return false
-      const p = planned.portfolio
-      if (portfolioCashMode === 'shared') {
-        if (
-          !onSharedCashPatch({
-            deposits: p.deposits,
-            perpetualYearlyDeposit: p.perpetualYearlyDeposit,
-          })
-        ) {
-          return false
-        }
-        return updatePortfolio(selected.id, {
-          holdings: p.holdings,
-          actions: p.actions,
-        })
-      }
-      return updatePortfolio(selected.id, {
-        holdings: p.holdings,
-        actions: p.actions,
-        deposits: p.deposits,
-      })
+      return persistPortfolioTradePlan(planned)
     },
     [
       selected,
       portfolioForTradeApply,
       portfolioTrades,
       usdToChf,
-      onReplaceTrades,
-      portfolioCashMode,
-      onSharedCashPatch,
-      updatePortfolio,
+      persistPortfolioTradePlan,
     ],
   )
 
@@ -732,6 +738,23 @@ export function PortfolioView({
     updatePortfolio(selected.id, patch)
   }
 
+  function handlePositionsPortfolioChange(patch: Partial<SavedPortfolio>) {
+    if (!selected) return
+    if (portfolioPositionsMode === 'shared') {
+      onSharedPositionsPatch({
+        holdings: patch.holdings,
+        holdingSort: patch.holdingSort !== undefined ? patch.holdingSort : undefined,
+      })
+      return
+    }
+    updatePortfolio(selected.id, patch)
+  }
+
+  function handleGrowthPortfolioChange(patch: Partial<SavedPortfolio>) {
+    if (!selected) return
+    updatePortfolio(selected.id, patch)
+  }
+
   /** Deposits (incl. CHF / surplus) as USD book — must be used for chart cash math */
   const resolvedSelected = useMemo(() => {
     if (!selectedForCash) return null
@@ -780,7 +803,8 @@ export function PortfolioView({
   }
 
   function handleCopy(p: SavedPortfolio) {
-    const created = copyPortfolio(p.id, `Copy of ${p.name}`)
+    const resolved = portfoliosForCash.find((x) => x.id === p.id) ?? p
+    const created = copyPortfolio(p.id, `Copy of ${p.name}`, resolved)
     if (created) {
       setSelectedId(created.id)
       setFocusNameId(created.id)
@@ -1474,12 +1498,18 @@ export function PortfolioView({
             {selected && editorPanel && (
               <PortfolioHoldingsEditor
                 panel={editorPanel}
-                portfolio={editorPanel === 'cash' ? (selectedForCash ?? selected) : selected}
+                portfolio={
+                  editorPanel === 'cash'
+                    ? (selectedForCash ?? selected)
+                    : (selectedForEditor ?? selected)
+                }
                 scenarios={scenarios}
                 onChange={
                   editorPanel === 'cash'
                     ? handleCashPortfolioChange
-                    : (patch) => updatePortfolio(selected.id, patch)
+                    : editorPanel === 'positions'
+                      ? handlePositionsPortfolioChange
+                      : handleGrowthPortfolioChange
                 }
                 displayCurrency={
                   editorPanel === 'cash' ? cashDisplayCurrency : activeCurrency
@@ -1487,12 +1517,14 @@ export function PortfolioView({
                 usdToChf={usdToChf}
                 incomeCostScenarios={incomeCostScenarios}
                 incomeCostLines={incomeCostLines}
-                otherPortfolios={portfolios.filter((p) => p.id !== selected.id)}
-                onUpdateOtherPortfolio={
-                  portfolioCashMode === 'shared' ? undefined : updatePortfolio
-                }
+                otherPortfolios={portfoliosForCash.filter((p) => p.id !== selected.id)}
+                onPropagateToOtherPortfolio={updatePortfolio}
                 sharedCashMode={portfolioCashMode === 'shared' && editorPanel === 'cash'}
                 sharedCashError={sharedCashError}
+                sharedPositionsMode={
+                  portfolioPositionsMode === 'shared' && editorPanel === 'positions'
+                }
+                sharedPositionsError={sharedPositionsError}
                 focusHoldingId={
                   editorFocus?.panel === 'positions' ? editorFocus.holdingId : null
                 }

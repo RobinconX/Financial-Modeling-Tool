@@ -14,6 +14,7 @@ import type {
   PortfolioActualsState,
   PortfolioContributionsState,
   PortfolioSharedCashState,
+  PortfolioSharedPositionsState,
   PortfolioTradesState,
   PortfolioExternalCashState,
 } from '../types'
@@ -65,11 +66,25 @@ import {
   parsePortfolioCashMode,
   type PortfolioCashMode,
 } from './portfolioCashMode'
+import {
+  applyPortfolioPositionsModeSetting,
+  getPortfolioPositionsMode,
+  parsePortfolioPositionsMode,
+  type PortfolioPositionsMode,
+} from './portfolioPositionsMode'
 import { emptyPortfolioSharedCash, normalizePortfolioSharedCash } from './portfolioSharedCash'
 import {
   loadPortfolioSharedCash,
   savePortfolioSharedCash,
 } from './portfolioSharedCashStorage'
+import {
+  emptyPortfolioSharedPositions,
+  normalizePortfolioSharedPositions,
+} from './portfolioSharedPositions'
+import {
+  loadPortfolioSharedPositions,
+  savePortfolioSharedPositions,
+} from './portfolioSharedPositionsStorage'
 import {
   backfillPortfolioTradeHoldingLinks,
   emptyPortfolioTrades,
@@ -110,6 +125,9 @@ export type AppDataSnapshot = {
   portfolioSharedCash?: PortfolioSharedCashState
   /** Per book vs one shared cash plan. Optional on older saves (defaults per book). */
   portfolioCashMode?: PortfolioCashMode
+  portfolioSharedPositions?: PortfolioSharedPositionsState
+  /** Per book vs one shared holdings list. Optional on older saves (defaults per book). */
+  portfolioPositionsMode?: PortfolioPositionsMode
   /** Shared (default) vs per-book value actuals + money-in. */
   portfolioActualsMode?: PortfolioActualsMode
   /** How the linked file auto-saves. File-level; optional on older saves. */
@@ -139,6 +157,8 @@ export function collectAppData(): AppDataSnapshot {
     portfolioActuals: loadPortfolioActuals(),
     portfolioSharedCash: loadPortfolioSharedCash(),
     portfolioCashMode: getPortfolioCashMode(),
+    portfolioSharedPositions: loadPortfolioSharedPositions(),
+    portfolioPositionsMode: getPortfolioPositionsMode(),
     portfolioActualsMode: getPortfolioActualsMode(),
     linkedSaveMode: getLinkedSaveMode(),
     portfolioTrades: loadPortfolioTrades(),
@@ -170,6 +190,8 @@ export function emptyAppData(): AppDataSnapshot {
     portfolioActuals: emptyPortfolioActuals(),
     portfolioSharedCash: emptyPortfolioSharedCash(),
     portfolioCashMode: 'perPortfolio',
+    portfolioSharedPositions: emptyPortfolioSharedPositions(),
+    portfolioPositionsMode: 'perPortfolio',
     portfolioActualsMode: 'shared',
     linkedSaveMode: getLinkedSaveMode(),
     portfolioTrades: emptyPortfolioTrades(),
@@ -236,6 +258,8 @@ export function parseAppDataSnapshot(raw: unknown): AppDataSnapshot | { error: s
     })(),
     portfolioSharedCash: normalizePortfolioSharedCash(raw.portfolioSharedCash),
     portfolioCashMode: parsePortfolioCashMode(raw.portfolioCashMode),
+    portfolioSharedPositions: normalizePortfolioSharedPositions(raw.portfolioSharedPositions),
+    portfolioPositionsMode: parsePortfolioPositionsMode(raw.portfolioPositionsMode),
     portfolioActualsMode: parsePortfolioActualsMode(raw.portfolioActualsMode),
     linkedSaveMode: parseLinkedSaveMode(raw.linkedSaveMode),
     portfolioTrades: normalizePortfolioTrades(raw.portfolioTrades),
@@ -259,6 +283,11 @@ export function applyAppDataToLocalStorage(
       applyPortfolioCashModeSetting(snapshot.portfolioCashMode)
     } else {
       applyPortfolioCashModeSetting('perPortfolio')
+    }
+    if (snapshot.portfolioPositionsMode) {
+      applyPortfolioPositionsModeSetting(snapshot.portfolioPositionsMode)
+    } else {
+      applyPortfolioPositionsModeSetting('perPortfolio')
     }
 
     const r1 = saveScenarios(snapshot.scenarios)
@@ -305,6 +334,11 @@ export function applyAppDataToLocalStorage(
       normalizePortfolioSharedCash(snapshot.portfolioSharedCash),
     )
     if (!r11.ok) return { ok: false, error: r11.error }
+
+    const r11b = savePortfolioSharedPositions(
+      normalizePortfolioSharedPositions(snapshot.portfolioSharedPositions),
+    )
+    if (!r11b.ok) return { ok: false, error: r11b.error }
 
     if (snapshot.linkedSaveMode) applyLinkedSaveMode(snapshot.linkedSaveMode)
 

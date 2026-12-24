@@ -88,9 +88,10 @@ export function useSavedPortfolios() {
   )
 
   const copyPortfolio = useCallback(
-    (id: string, name: string) => {
-      const source = portfoliosRef.current.find((p) => p.id === id)
-      if (!source) return null
+    (id: string, name: string, sourceOverride?: SavedPortfolio) => {
+      const source =
+        sourceOverride ?? portfoliosRef.current.find((p) => p.id === id) ?? null
+      if (!source || source.id !== id) return null
       const created = clonePortfolio(source, name)
       const result = persist([...portfoliosRef.current, created])
       if (!result.ok) return null

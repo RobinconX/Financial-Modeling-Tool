@@ -289,6 +289,19 @@ export type PortfolioSharedCashState = {
   perpetualYearlyDeposit?: PerpetualYearlyDeposit | null
 }
 
+/** Per-portfolio Positions tab snapshot kept when switching to shared positions mode. */
+export type PortfolioPositionsStash = {
+  holdings: PortfolioHolding[]
+  holdingSort?: PortfolioHoldingSort
+}
+
+/** Shared holdings list for all portfolios when positions mode is `shared`. */
+export type PortfolioSharedPositionsState = {
+  version: 1
+  holdings: PortfolioHolding[]
+  holdingSort?: PortfolioHoldingSort
+}
+
 /** Per-book money-in when portfolio actuals mode is `perPortfolio`. */
 export type PortfolioMoneyIn = {
   version: 1
@@ -729,6 +742,11 @@ export type SavedPortfolio = {
    * Used when switching back to per-portfolio cash (restore).
    */
   cashStash?: PortfolioCashStash | null
+  /**
+   * Backup of this book’s holdings before entering shared positions mode.
+   * Used when switching back to per-portfolio positions (restore).
+   */
+  positionsStash?: PortfolioPositionsStash | null
   goalSpeed?: {
     goalAmount: number
     currency: DisplayCurrency

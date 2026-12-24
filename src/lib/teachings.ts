@@ -1125,9 +1125,9 @@ Opening **display currency 10k**, **2026** fixed deposit **5k**, perpetual **+2k
 
 Expand a row to set **Shares held** or **Units held**, projection basis (**Easy mcap**, **P/S**, etc.), and **Actions** by calendar year (buy/sell quantities).
 
-### Copy holdings…
+### Copy positions…
 
-Duplicate positions (optionally with actions) to another book.
+Duplicate holdings to other books (optionally with planned buy/sell actions). Hidden when only one book exists or **Shared positions** is on in Settings. Independent of **Shared cash**.
 
 > Without a **Saved projection**, forward value follows marks and actions only — not the equity path from **Projections**.
 
@@ -1496,6 +1496,7 @@ Everything on this page stays on **this device** unless you export or link a fil
 One **Portfolio** panel groups portfolio-wide modes:
 
 - **Cash** — separate per book (default) or **Shared cash**
+- **Positions** — separate per book (default) or **Shared positions**
 - **Actuals** — **Shared actuals** (default) or separate per book
 
 Switching either mode asks for confirmation. Turning on a shared mode lets you pick which portfolio seeds the shared record (defaults to the one open on **Portfolio**); each book’s prior data is stashed for optional restore.
@@ -1561,6 +1562,7 @@ Open **Settings** and find the **Portfolio** section near the top.
 ### Subsections
 
 - **Cash** — shared vs separate cash plans (**settings.portfolioCash** guide)
+- **Positions** — shared vs separate holdings (**settings.portfolioPositions** guide)
 - **Actuals** — shared vs separate value actuals and money-in (**settings.portfolioActuals** guide)
 
 > New portfolio-wide settings belong in this section: implement them in **SettingsPortfolioSection** with their own **data-guide-anchor** and child guide id under **settings.portfolio***.
@@ -1571,7 +1573,7 @@ Each subsection has its own **Guide** button for detail.
 
 ## How to interpret
 
-Cash mode and actuals mode are independent — you can mix shared cash with separate actuals, or the reverse.
+Cash, positions, and actuals modes are independent — e.g. shared holdings with separate cash plans per book.
 
 ## Example
 
@@ -1613,7 +1615,7 @@ Books **Growth** and **Conservative** each had different **2024** month-end valu
     status: 'ready',
     location: { tab: 'settings', anchor: 'settings.portfolioActuals' },
     parentId: 'settings.portfolio',
-    order: 1,
+    order: 2,
   },
 
   'settings.portfolioCash': {
@@ -1648,6 +1650,46 @@ Books **Growth** and **Conservative** each had different deposits. You enable **
     parentId: 'settings.portfolio',
     order: 0,
   },
+
+  'settings.portfolioPositions': {
+    id: 'settings.portfolioPositions',
+    title: 'Portfolio positions mode',
+    summary:
+      'Use separate holdings per portfolio book, or one shared positions list for all books — planned actions stay per book.',
+    body: `## How it works
+
+### Separate per portfolio
+
+Default. **Portfolio → Positions** edits only the selected book. **Copy positions…** can push holdings to other books (optional planned actions).
+
+### Shared positions
+
+One holdings list (stocks, options, manuals, year overrides, sort order) for **every** portfolio. **Portfolio → Positions** shows **Same positions for every portfolio.**
+
+> Turning on shared positions opens a confirmation with a portfolio picker (defaults to the book open on Portfolio). Planned **buy/sell actions** stay on each book.
+
+Each book’s previous holdings are **stashed** when you enable shared mode.
+
+### Switch back
+
+Choose **Separate per portfolio** — **Restore stashed** or **Apply shared to all** (same pattern as shared cash).
+
+## How to interpret
+
+Charts and grids read the active mode. Shared positions apply to every linked portfolio series at once; action scenarios can still differ per book.
+
+Top-bar **Copy** clones a book with its actions; holdings come from the shared list when shared mode is on.
+
+## Example
+
+Books **Growth** and **Conservative** share the same tickers but different 2028 sell plans. Enable **Shared positions** while **Growth** is open — both books show Growth’s shares and options; each book keeps its own action rows.
+`,
+    status: 'ready',
+    location: { tab: 'settings', anchor: 'settings.portfolioPositions' },
+    parentId: 'settings.portfolio',
+    order: 1,
+  },
+
   'settings.portfolioComparablesTrades': {
     id: 'settings.portfolioComparablesTrades',
     title: 'Comparables trade markers',
@@ -1672,7 +1714,7 @@ You log buys often while screening comparables. Enable the default — tick **AA
     status: 'ready',
     location: { tab: 'settings', anchor: 'settings.portfolioComparablesTrades' },
     parentId: 'settings.portfolio',
-    order: 2,
+    order: 3,
   },
 
   'settings.feedback': {
