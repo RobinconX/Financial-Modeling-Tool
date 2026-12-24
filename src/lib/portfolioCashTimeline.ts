@@ -21,6 +21,7 @@ import {
   holdingDisplayName,
   lastExplicitDepositYear,
   openingCashUsd,
+  openingDeposit,
   remainingDepositAmount,
   resolveDepositAmount,
   resolvePerpetualYearlyAmount,
@@ -363,43 +364,30 @@ function actionSignedUsd(
   return a.type === 'buy' ? -gross : gross
 }
 
+function timelineStartBalanceUsd(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  year: number,
+  currentYear: number,
+  ctx: DepositResolveContext | null,
+): number {
+  let start = cashAtYear(portfolio, year - 1, scenarios, currentYear)
+  const opening = openingDeposit(portfolio)
+  if (opening && opening.year === year) {
+    start += openingCashUsd(portfolio, ctx?.usdToChf ?? null)
+  }
+  return start
+}
+
 function buildDraftFlows(
   portfolio: SavedPortfolio,
   scenarios: SavedScenario[],
   year: number,
   currentYear: number,
-  column: CashTimelineColumn,
+  _column: CashTimelineColumn,
   ctx?: DepositResolveContext | null,
 ): DraftFlow[] {
   const flows: DraftFlow[] = []
-
-  const openingRow = getDeposits(portfolio).find((d) => d.isOpening && d.year === year)
-  if (column === 'year' && openingRow && !depositNeedsFx(openingRow, ctx)) {
-    const usd = openingCashUsd(portfolio, ctx?.usdToChf ?? null)
-    if (usd > 0) {
-      flows.push({
-        kind: 'deposit',
-        sortKey: `deposit:${openingRow.id}:opening`,
-        id: openingRow.id,
-        label: 'Opening cash',
-        deposit: openingRow,
-        perpetual: false,
-        usd,
-        needsFx: false,
-      })
-    }
-  } else if (column === 'year' && openingRow && depositNeedsFx(openingRow, ctx)) {
-    flows.push({
-      kind: 'deposit',
-      sortKey: `deposit:${openingRow.id}:opening`,
-      id: openingRow.id,
-      label: 'Opening cash',
-      deposit: openingRow,
-      perpetual: false,
-      usd: null,
-      needsFx: true,
-    })
-  }
 
   for (const d of getDeposits(portfolio)) {
     if (d.isOpening) continue
@@ -503,7 +491,13 @@ export function buildCashLiquidityTimeline(
   } else {
     windowStart = `${year}-01-01`
     windowEnd = `${year}-12-31`
-    startBalanceUsd = cashAtYear(portfolio, year - 1, scenarios, currentYear)
+    startBalanceUsd = timelineStartBalanceUsd(
+      portfolio,
+      scenarios,
+      year,
+      currentYear,
+      ctx,
+    )
     title = `Cash — ${year}`
   }
 

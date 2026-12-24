@@ -1007,7 +1007,8 @@ Same rules as **Positions → Intended actions**; multiple trades can share one 
 ### Cash in the grid
 
 - **Cash** row, **Now** only — click the pencil to edit **current cash (opening)** (same as the first row on the **Cash** tab)
-- **Now** and future **Cash** year columns show a blue **▸** — hover or tap for a **cash ledger** (opens in a floating panel, not clipped by the grid) through year-end: planned deposits, intended sells/buys, and a **running balance** after each step
+- **Now** and future **Cash** year columns show a blue **▸** — hover or tap for a **cash ledger** (opens in a floating panel, not clipped by the grid) through year-end: **Start** (period-beginning cash), then planned deposits, intended sells/buys, and a **running balance** after each step
+- **Start** is opening cash on the plan’s opening calendar year, or carry-over from the prior year on later years — it is not a ledger row and does not move when you change ordering
 - Inside the ledger, pick **Optimistic**, **Pessimistic**, or **Stated date** ordering. The choice is remembered across cells and reloads. **Year** cash totals stay the same; only the **path** (and possible **shortfall** callout) changes
 - **Optimistic** — undated rows use illustrative **(assumed)** dates with deposits and sells before buys. **Pessimistic** — undated rows use **(assumed)** dates with buys first. **Stated date** — dated rows first (month → 15th); undated rows grouped at period-end as **(year only)**
 - **Buy/Sell** lines show the intended price per share or contract in your display currency (**auto** when the plan uses scenario or live price instead of an explicit trade price)
