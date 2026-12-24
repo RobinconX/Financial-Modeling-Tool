@@ -347,20 +347,26 @@ export function buildFullReturnProgression(
     return emptyResult(twrMethod)
   }
 
+  let chartStart = firstTrade
+  if (twrMethod === 'external') {
+    const firstWire = firstWireDateOnOrBefore(bookFlows, asOfDate)
+    if (firstWire && firstWire < firstTrade) chartStart = firstWire
+  }
+
   const missingHistory = new Set<string>()
   const staleHistory = new Set<string>()
   const points: ReturnProgressionPoint[] = []
   let linked = 1
   let prevNav: number | null = null
   let prevFullNav: number | null = null
-  const wireNetBeforeFirstTrade =
+  const wireNetAtChartStart =
     twrMethod === 'external' && perfCtx
-      ? externalWireNetBeforeDate(bookFlows, firstTrade, perfCtx)
+      ? externalWireNetBeforeDate(bookFlows, chartStart, perfCtx)
       : 0
-  let derivedCash = wireNetBeforeFirstTrade
-  let runningWireNet = wireNetBeforeFirstTrade
+  let derivedCash = wireNetAtChartStart
+  let runningWireNet = wireNetAtChartStart
   const impliedCashTopUps: TwrImpliedCashTopUp[] = []
-  let date = firstTrade
+  let date = chartStart
   while (date <= asOfDate) {
     let slice: PortfolioTrade[]
     let dayTrades: PortfolioTrade[]
@@ -387,6 +393,47 @@ export function buildFullReturnProgression(
     }
 
     if (slice.length === 0) {
+      if (twrMethod === 'external' && date < firstTrade) {
+        const extCf = externalByDate.get(date) ?? 0
+        runningWireNet += extCf
+        const cashStep = stepDerivedCashWithImplied(derivedCash, [], extCf, perfCtx)
+        derivedCash = cashStep.cash
+        const totalExtCf = extCf + cashStep.impliedCf
+        if (cashStep.impliedCf > 0) {
+          impliedCashTopUps.push({ date, amount: cashStep.impliedCf })
+        }
+
+        const navEod = 0
+        const fullNavEod =
+          Number.isFinite(derivedCash) && derivedCash > -TWR_NAV_DENOM_FLOOR ? derivedCash : null
+
+        let twrPct: number | null = null
+        if (fullNavEod != null) {
+          if (prevFullNav != null) {
+            const denom = prevFullNav + totalExtCf
+            if (canLinkExternalTwr(prevFullNav, fullNavEod, denom)) {
+              const r = (fullNavEod - prevFullNav - totalExtCf) / denom
+              if (Number.isFinite(r) && r > -0.9999 && Math.abs(r) < 5) {
+                linked *= 1 + r
+              }
+            }
+          }
+          twrPct = linked - 1
+          if (fullNavEod > TWR_NAV_DENOM_FLOOR) prevFullNav = fullNavEod
+        }
+
+        points.push({
+          date,
+          positionsNav: navEod,
+          fullNavEod,
+          valueChartNav: fullNavEod,
+          netInvested: runningWireNet,
+          twrPct,
+          totalPnl: null,
+          returnPct: null,
+          mwrCumPct: null,
+        })
+      }
       date = addUtcDays(date, 1)
       continue
     }
