@@ -27,6 +27,7 @@ import {
   resolvePerpetualYearlyAmount,
   normalizePlanMonth,
   isoDateForPlanMonth,
+  withResolvedDepositAmounts,
   type DepositResolveContext,
 } from './portfolio'
 
@@ -186,19 +187,16 @@ function perpetualNeedsFx(
   return false
 }
 
-function depositAmountUsdForYear(
+/** USD book flow amount for a deposit row (use resolved `bookPortfolio` amounts). */
+function depositAmountUsdForYearBook(
   d: PortfolioDeposit,
   currentYear: number,
-  ctx?: DepositResolveContext | null,
-): { usd: number; needsFx: boolean } {
-  if (depositNeedsFx(d, ctx)) {
-    return { usd: 0, needsFx: true }
-  }
-  if (d.isOpening) return { usd: 0, needsFx: false }
+): number {
+  if (d.isOpening) return 0
   if (d.year === currentYear) {
-    return { usd: remainingDepositAmount(d, ctx), needsFx: false }
+    return remainingDepositAmount(d, null)
   }
-  return { usd: resolveDepositAmount(d, ctx), needsFx: false }
+  return resolveDepositAmount(d, null)
 }
 
 function perpetualAmountUsdForYear(
@@ -380,7 +378,8 @@ function timelineStartBalanceUsd(
 }
 
 function buildDraftFlows(
-  portfolio: SavedPortfolio,
+  rawPortfolio: SavedPortfolio,
+  bookPortfolio: SavedPortfolio,
   scenarios: SavedScenario[],
   year: number,
   currentYear: number,
@@ -388,26 +387,30 @@ function buildDraftFlows(
   ctx?: DepositResolveContext | null,
 ): DraftFlow[] {
   const flows: DraftFlow[] = []
+  const bookDepositsById = new Map(getDeposits(bookPortfolio).map((d) => [d.id, d]))
 
-  for (const d of getDeposits(portfolio)) {
-    if (d.isOpening) continue
-    if (d.year !== year) continue
-    const { usd, needsFx } = depositAmountUsdForYear(d, currentYear, ctx)
+  for (const rawD of getDeposits(rawPortfolio)) {
+    if (rawD.isOpening) continue
+    if (rawD.year !== year) continue
+    const bookD = bookDepositsById.get(rawD.id)
+    const needsFx = depositNeedsFx(rawD, ctx)
+    const usd = bookD != null && !needsFx ? depositAmountUsdForYearBook(bookD, currentYear) : 0
     if (!needsFx && !(usd > 0)) continue
     flows.push({
       kind: 'deposit',
-      sortKey: `deposit:${d.id}`,
-      id: d.id,
-      label: describeDepositLabel(d, false, year),
-      deposit: d,
+      sortKey: `deposit:${rawD.id}`,
+      id: rawD.id,
+      label: describeDepositLabel(rawD, false, year),
+      deposit: rawD,
       perpetual: false,
       usd: needsFx ? null : usd,
       needsFx,
     })
   }
 
-  const perp = perpetualAmountUsdForYear(portfolio, year, ctx)
-  if (perp.needsFx || perp.usd > 0) {
+  const perpNeedsFx = perpetualNeedsFx(rawPortfolio, ctx)
+  const perpBook = perpetualAmountUsdForYear(bookPortfolio, year, null)
+  if (perpNeedsFx || perpBook.usd > 0) {
     flows.push({
       kind: 'deposit',
       sortKey: 'deposit:perpetual',
@@ -415,19 +418,19 @@ function buildDraftFlows(
       label: describeDepositLabel(null, true, year),
       deposit: null,
       perpetual: true,
-      usd: perp.needsFx ? null : perp.usd,
-      needsFx: perp.needsFx,
+      usd: perpNeedsFx ? null : perpBook.usd,
+      needsFx: perpNeedsFx,
     })
   }
 
-  const holdingsById = new Map(portfolio.holdings.map((h) => [h.id, h]))
+  const holdingsById = new Map(bookPortfolio.holdings.map((h) => [h.id, h]))
   const sells: DraftFlow[] = []
   const buys: DraftFlow[] = []
-  for (const a of getActions(portfolio)) {
+  for (const a of getActions(bookPortfolio)) {
     if (a.year !== year || !(a.shares > 0)) continue
     const holding = holdingsById.get(a.holdingId)
     const name = holding ? holdingDisplayName(holding) : 'Position'
-    const signed = actionSignedUsd(a, portfolio, scenarios, currentYear)
+    const signed = actionSignedUsd(a, bookPortfolio, scenarios, currentYear)
     if (signed == null) continue
     const unit = holding?.option ? 'contract' : 'sh'
     const verb = a.type === 'sell' ? 'Sell' : 'Buy'
@@ -476,8 +479,9 @@ export function buildCashLiquidityTimeline(
   const usdToChf = opts.usdToChf ?? null
   const fxRateForOpening = ctx?.usdToChf ?? usdToChf ?? null
 
+  const bookPortfolio = withResolvedDepositAmounts(portfolio, ctx)
   const assumptionNote = liquidityAssumptionNote(ordering)
-  const holdingsById = new Map(portfolio.holdings.map((h) => [h.id, h]))
+  const holdingsById = new Map(bookPortfolio.holdings.map((h) => [h.id, h]))
 
   let windowStart: string
   let windowEnd: string
@@ -487,13 +491,13 @@ export function buildCashLiquidityTimeline(
   if (column === 'now') {
     windowStart = todayIso
     windowEnd = `${currentYear}-12-31`
-    startBalanceUsd = openingCashUsd(portfolio, fxRateForOpening)
+    startBalanceUsd = openingCashUsd(bookPortfolio, fxRateForOpening)
     title = `Cash — rest of ${currentYear}`
   } else {
     windowStart = `${year}-01-01`
     windowEnd = `${year}-12-31`
     startBalanceUsd = timelineStartBalanceUsd(
-      portfolio,
+      bookPortfolio,
       scenarios,
       year,
       currentYear,
@@ -502,7 +506,15 @@ export function buildCashLiquidityTimeline(
     title = `Cash — ${year}`
   }
 
-  const drafts = buildDraftFlows(portfolio, scenarios, year, currentYear, column, ctx)
+  const drafts = buildDraftFlows(
+    portfolio,
+    bookPortfolio,
+    scenarios,
+    year,
+    currentYear,
+    column,
+    ctx,
+  )
   const dated = resolveFlowDates(drafts, windowStart, windowEnd, year, ordering)
 
   let balance = startBalanceUsd
@@ -574,10 +586,7 @@ export function buildCashLiquidityTimeline(
     })
   }
 
-  let endBalanceUsd = balance
-  if (column === 'year') {
-    endBalanceUsd = cashAtYear(portfolio, year, scenarios, currentYear)
-  }
+  const endBalanceUsd = cashAtYear(bookPortfolio, year, scenarios, currentYear)
 
   return {
     title,
