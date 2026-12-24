@@ -369,12 +369,12 @@ function timelineStartBalanceUsd(
   scenarios: SavedScenario[],
   year: number,
   currentYear: number,
-  ctx: DepositResolveContext | null,
+  usdToChfForOpening: number | null,
 ): number {
   let start = cashAtYear(portfolio, year - 1, scenarios, currentYear)
   const opening = openingDeposit(portfolio)
   if (opening && opening.year === year) {
-    start += openingCashUsd(portfolio, ctx?.usdToChf ?? null)
+    start += openingCashUsd(portfolio, usdToChfForOpening)
   }
   return start
 }
@@ -474,6 +474,7 @@ export function buildCashLiquidityTimeline(
   const ordering = opts.ordering ?? 'optimistic'
   const displayCurrency = opts.displayCurrency ?? 'USD'
   const usdToChf = opts.usdToChf ?? null
+  const fxRateForOpening = ctx?.usdToChf ?? usdToChf ?? null
 
   const assumptionNote = liquidityAssumptionNote(ordering)
   const holdingsById = new Map(portfolio.holdings.map((h) => [h.id, h]))
@@ -486,7 +487,7 @@ export function buildCashLiquidityTimeline(
   if (column === 'now') {
     windowStart = todayIso
     windowEnd = `${currentYear}-12-31`
-    startBalanceUsd = openingCashUsd(portfolio, ctx?.usdToChf ?? null)
+    startBalanceUsd = openingCashUsd(portfolio, fxRateForOpening)
     title = `Cash — rest of ${currentYear}`
   } else {
     windowStart = `${year}-01-01`
@@ -496,7 +497,7 @@ export function buildCashLiquidityTimeline(
       scenarios,
       year,
       currentYear,
-      ctx,
+      fxRateForOpening,
     )
     title = `Cash — ${year}`
   }

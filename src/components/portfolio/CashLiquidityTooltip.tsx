@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { DisplayCurrency, SavedPortfolio, SavedScenario } from '../../types'
 import { PortaledDetailTooltip } from '../common/PortaledDetailTooltip'
-import { toDisplay } from '../../lib/fx'
 import {
   buildCashLiquidityTimeline,
   formatTimelineSigned,
@@ -90,7 +89,8 @@ export function CashLiquidityTooltip({
     ],
   )
 
-  const fmtBal = (usd: number) => fmt(toDisplay(usd, displayCurrency, usdToChf))
+  // `fmt` from PortfolioValueTable already runs toDisplay(USD book → displayCurrency).
+  const fmtBal = (usd: number) => fmt(usd)
 
   return (
     <PortaledDetailTooltip
