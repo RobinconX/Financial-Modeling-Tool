@@ -1008,8 +1008,11 @@ Same rules as **Positions → Intended actions**; multiple trades can share one 
 
 - **Cash** row, **Now** only — click the pencil to edit **current cash (opening)** (same as the first row on the **Cash** tab)
 - **Now** and future **Cash** year columns show a blue **▸** — hover or tap for a **cash ledger** (opens in a floating panel, not clipped by the grid) through year-end: planned deposits, intended sells/buys, and a **running balance** after each step
-- Optional **Month** on deposits (**Cash** tab) and planned trades (grid or **Positions → Intended actions**) pins the ledger to the **15th** of that month; blank month keeps optimistic **(assumed)** ordering (deposits and sells before buys) within the year
-- Rows where cash goes negative show the **shortfall**. Past months still appear on the **Now** ledger when the full remaining deposit for the year counts in cash math
+- Inside the ledger, pick **Optimistic**, **Pessimistic**, or **Stated date** ordering. The choice is remembered across cells and reloads. **Year** cash totals stay the same; only the **path** (and possible **shortfall** callout) changes
+- **Optimistic** — undated rows use illustrative **(assumed)** dates with deposits and sells before buys. **Pessimistic** — undated rows use **(assumed)** dates with buys first. **Stated date** — dated rows first (month → 15th); undated rows grouped at period-end as **(year only)**
+- **Buy/Sell** lines show the intended price per share or contract in your display currency (**auto** when the plan uses scenario or live price instead of an explicit trade price)
+- Optional **Month** on deposits (**Cash** tab) and planned trades pins rows to the **15th** of that month
+- Rows where the running balance goes negative show the **shortfall** for the active ordering. Past months still appear on the **Now** ledger when the full remaining deposit for the year counts in cash math
 - Surplus-linked deposits need a valid FX rate — otherwise the ledger shows **needs FX** instead of guessing a USD amount
 - Past **Cash** year cells have no ledger (read-only values only)
 
