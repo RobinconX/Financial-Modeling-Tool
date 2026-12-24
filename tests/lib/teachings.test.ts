@@ -91,6 +91,7 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.chart')?.body).toContain('Optimistic')
     expect(getGuide('portfolio.chart')?.body).toContain('Pessimistic')
     expect(getGuide('portfolio.chart')?.body).toContain('Stated date')
+    expect(getGuide('portfolio.chart')?.body).toContain('not a ledger row')
     expect(getGuide('portfolio.chart')?.body).toContain('**auto**')
     expect(getGuide('portfolio.positions')?.body).toContain('Units held')
     expect(getGuide('portfolio.performance')?.body).toContain('Whole portfolio')
