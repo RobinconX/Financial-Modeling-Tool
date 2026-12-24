@@ -1,13 +1,25 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { DisplayCurrency, SavedPortfolio, SavedScenario } from '../../types'
 import { PortaledDetailTooltip } from '../common/PortaledDetailTooltip'
 import { toDisplay } from '../../lib/fx'
 import {
   buildCashLiquidityTimeline,
   formatTimelineSigned,
+  type CashLedgerOrderingMode,
   type CashTimelineColumn,
 } from '../../lib/portfolioCashTimeline'
+import {
+  getCashLedgerOrdering,
+  PORTFOLIO_CASH_LEDGER_ORDERING_KEY,
+  setCashLedgerOrdering,
+} from '../../lib/portfolioCashLedgerOrdering'
 import type { DepositResolveContext } from '../../lib/portfolio'
+
+const ORDERING_OPTIONS: { id: CashLedgerOrderingMode; label: string }[] = [
+  { id: 'optimistic', label: 'Optimistic' },
+  { id: 'pessimistic', label: 'Pessimistic' },
+  { id: 'stated', label: 'Stated date' },
+]
 
 type Props = {
   portfolio: SavedPortfolio
@@ -36,6 +48,22 @@ export function CashLiquidityTooltip({
   currentYear = new Date().getFullYear(),
   todayIso,
 }: Props) {
+  const [ordering, setOrdering] = useState<CashLedgerOrderingMode>(() => getCashLedgerOrdering())
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key != null && e.key !== PORTFOLIO_CASH_LEDGER_ORDERING_KEY) return
+      setOrdering(getCashLedgerOrdering())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  function pickOrdering(next: CashLedgerOrderingMode) {
+    setCashLedgerOrdering(next)
+    setOrdering(next)
+  }
+
   const timeline = useMemo(
     () =>
       buildCashLiquidityTimeline(portfolio, scenarios, {
@@ -44,8 +72,22 @@ export function CashLiquidityTooltip({
         currentYear,
         todayIso,
         ctx: depositCtx,
+        ordering,
+        displayCurrency,
+        usdToChf,
       }),
-    [portfolio, scenarios, column, year, currentYear, todayIso, depositCtx],
+    [
+      portfolio,
+      scenarios,
+      column,
+      year,
+      currentYear,
+      todayIso,
+      depositCtx,
+      ordering,
+      displayCurrency,
+      usdToChf,
+    ],
   )
 
   const fmtBal = (usd: number) => fmt(toDisplay(usd, displayCurrency, usdToChf))
@@ -59,6 +101,31 @@ export function CashLiquidityTooltip({
       panelClassName="max-h-80"
     >
       <span className="mb-2 block text-[11px] font-medium text-white/90">{timeline.title}</span>
+      <div
+        className="mb-2 inline-flex w-full flex-wrap gap-0.5 rounded-md border border-white/10 p-0.5"
+        role="group"
+        aria-label="Cash ledger ordering"
+      >
+        {ORDERING_OPTIONS.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            className={`flex-1 rounded px-1.5 py-0.5 text-[10px] font-medium leading-tight ${
+              ordering === opt.id
+                ? 'bg-sky-500/20 text-sky-200'
+                : 'text-white/45 hover:text-white/75'
+            }`}
+            aria-pressed={ordering === opt.id}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              pickOrdering(opt.id)
+            }}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
       {timeline.firstDeficit ? (
         <span className="mb-2 block rounded border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200">
           Liquidity shortfall on {timeline.firstDeficit.dateLabel}: −
@@ -77,14 +144,21 @@ export function CashLiquidityTooltip({
         <span className="block space-y-1.5">
           {timeline.lines.map((line) => (
             <span
-              key={`${line.date}-${line.label}`}
+              key={`${line.date}-${line.label}-${line.priceLabel ?? ''}`}
               className={`block border-b border-white/5 pb-1.5 last:border-0 ${
                 line.isDeficit ? 'text-amber-200' : 'text-white/80'
               }`}
             >
               <span className="block text-[10px] text-white/45">{line.dateLabel}</span>
               <span className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 flex-1 truncate">{line.label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{line.label}</span>
+                  {line.priceLabel ? (
+                    <span className="block truncate text-[10px] text-white/40">
+                      {line.priceLabel}
+                    </span>
+                  ) : null}
+                </span>
                 <span className="shrink-0 tabular-nums">
                   {line.needsFx
                     ? '—'
