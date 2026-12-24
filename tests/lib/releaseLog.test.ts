@@ -10,8 +10,9 @@ describe('releaseLog', () => {
   it('lists merged-PR history newest-first', () => {
     const entries = listReleaseLogEntries()
     expect(entries.length).toBe(39)
-    expect(entries[0]?.pending).toBe(true)
+    expect(entries[0]?.pending).toBeUndefined()
     expect(entries[0]?.headline).toMatch(/Cash hover polish|shared positions|pre-trade/i)
+    expect(entries[0]?.prodSha).toBe('ee764b1fbf400db9fc9f612cceefea39c30d3e78')
     expect(entries[1]?.pending).toBeUndefined()
     expect(entries[1]?.headline).toMatch(/Cash liquidity ledger|planned month/i)
     expect(entries[1]?.prodSha).toBe('3256f68acc7ecae0bb9e5703674544ba9b1f7b49')
