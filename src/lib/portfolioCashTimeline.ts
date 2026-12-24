@@ -2,9 +2,17 @@ import type {
   DisplayCurrency,
   PortfolioAction,
   PortfolioDeposit,
+  PortfolioHolding,
   SavedPortfolio,
   SavedScenario,
 } from '../types'
+import { formatPrice } from './format'
+import { toDisplay } from './fx'
+import {
+  equityPricePerUnitSuffix,
+  instrumentTypeForHolding,
+} from './instrumentType'
+import type { CashLedgerOrderingMode } from './portfolioCashLedgerOrdering'
 import {
   actionTradePrice,
   cashAtYear,
@@ -13,6 +21,7 @@ import {
   holdingDisplayName,
   lastExplicitDepositYear,
   openingCashUsd,
+  openingDeposit,
   remainingDepositAmount,
   resolveDepositAmount,
   resolvePerpetualYearlyAmount,
@@ -23,11 +32,15 @@ import {
 
 export type CashTimelineColumn = 'now' | 'year'
 
+export type { CashLedgerOrderingMode } from './portfolioCashLedgerOrdering'
+
 export type CashTimelineLine = {
   /** ISO calendar date (synthetic). */
   date: string
   dateLabel: string
   label: string
+  /** Buy/sell only: per-unit price in display currency, e.g. "@ $10.00/sh (auto)". */
+  priceLabel?: string
   /** USD book; 0 when needsFx. */
   signedUsd: number
   needsFx?: boolean
@@ -89,6 +102,61 @@ function daysInclusive(fromIso: string, toIso: string): number {
 
 function assumedDateLabel(iso: string): string {
   return `${iso} (assumed)`
+}
+
+function yearOnlyDateLabel(windowEnd: string): string {
+  return `${windowEnd} (year only)`
+}
+
+function liquidityAssumptionNote(ordering: CashLedgerOrderingMode): string {
+  const month =
+    'Optional Month on deposits and planned trades uses the 15th of that month.'
+  const totals = 'Yearly cash totals are unchanged; only ledger ordering affects the running path.'
+  if (ordering === 'pessimistic') {
+    return `${month} Rows without a month use pessimistic ordering (buys before sells and deposits) with illustrative dates marked (assumed). ${totals}`
+  }
+  if (ordering === 'stated') {
+    return `${month} Rows without a month appear at the end of the period as (year only), after all dated rows. ${totals}`
+  }
+  return `${month} Rows without a month use optimistic ordering (deposits and sells before buys) with illustrative dates marked (assumed). ${totals}`
+}
+
+function tierOrder(flow: DraftFlow, ordering: CashLedgerOrderingMode): number {
+  if (ordering === 'pessimistic') {
+    if (flow.kind === 'buy') return 0
+    if (flow.kind === 'sell') return 1
+    return 2
+  }
+  if (flow.kind === 'deposit') return 0
+  if (flow.kind === 'sell') return 1
+  return 2
+}
+
+function buildActionPriceLabel(
+  action: PortfolioAction,
+  holding: PortfolioHolding,
+  scenarios: SavedScenario[],
+  currentYear: number,
+  displayCurrency: DisplayCurrency,
+  usdToChf: number | null,
+): string | undefined {
+  const byScenario = new Map(scenarios.map((s) => [s.id, s]))
+  const scenario =
+    holding.scenarioId && !holding.manualOnly
+      ? (byScenario.get(holding.scenarioId) ?? null)
+      : null
+  const px = actionTradePrice(action, holding, scenario, currentYear)
+  if (px == null || !(px > 0)) return undefined
+  const auto = !(action.price != null && action.price > 0)
+  const linked = scenario
+  const symbolScenarios = scenarios.filter((sc) => sc.symbol === holding.symbol.toUpperCase())
+  const instrumentType = instrumentTypeForHolding(linked, symbolScenarios)
+  const suffix = holding.option
+    ? 'contract'
+    : equityPricePerUnitSuffix(instrumentType, holding.symbol)
+  const pxDisp = toDisplay(px, displayCurrency, usdToChf)
+  const formatted = formatPrice(pxDisp, displayCurrency)
+  return `@ ${formatted}/${suffix}${auto ? ' (auto)' : ''}`
 }
 
 function depositNeedsFx(d: PortfolioDeposit, ctx?: DepositResolveContext | null): boolean {
@@ -158,10 +226,17 @@ function explicitFlowDate(flow: DraftFlow, year: number): string | null {
   return m != null ? isoDateForPlanMonth(year, m) : null
 }
 
+type ResolvedFlowDate = {
+  flow: DraftFlow
+  date: string
+  dateKind: 'explicit' | 'assumed' | 'yearOnly'
+}
+
 function assignAssumedDates(
   flows: DraftFlow[],
   windowStart: string,
   windowEnd: string,
+  ordering: 'optimistic' | 'pessimistic',
 ): { flow: DraftFlow; date: string }[] {
   const deposits = flows.filter((f) => f.kind === 'deposit')
   const sells = flows.filter((f) => f.kind === 'sell')
@@ -183,9 +258,18 @@ function assignAssumedDates(
     })
   }
 
-  const depDates = datesForTier(deposits, 0, 3)
-  const sellDates = datesForTier(sells, 1, 3)
-  const buyDates = datesForTier(buys, 2, 3)
+  let depDates: string[]
+  let sellDates: string[]
+  let buyDates: string[]
+  if (ordering === 'pessimistic') {
+    buyDates = datesForTier(buys, 0, 3)
+    sellDates = datesForTier(sells, 1, 3)
+    depDates = datesForTier(deposits, 2, 3)
+  } else {
+    depDates = datesForTier(deposits, 0, 3)
+    sellDates = datesForTier(sells, 1, 3)
+    buyDates = datesForTier(buys, 2, 3)
+  }
 
   const out: { flow: DraftFlow; date: string }[] = []
   deposits.forEach((f, i) => out.push({ flow: f, date: depDates[i]! }))
@@ -200,29 +284,57 @@ function resolveFlowDates(
   windowStart: string,
   windowEnd: string,
   year: number,
-): { flow: DraftFlow; date: string; assumed: boolean }[] {
-  const dated: { flow: DraftFlow; date: string; assumed: boolean }[] = []
+  ordering: CashLedgerOrderingMode,
+): ResolvedFlowDate[] {
+  const explicitRows: ResolvedFlowDate[] = []
   const noMonth: DraftFlow[] = []
   for (const flow of flows) {
     const explicit = explicitFlowDate(flow, year)
     if (explicit) {
-      dated.push({ flow, date: explicit, assumed: false })
+      explicitRows.push({ flow, date: explicit, dateKind: 'explicit' })
     } else {
       noMonth.push(flow)
     }
   }
-  for (const { flow, date } of assignAssumedDates(noMonth, windowStart, windowEnd)) {
-    dated.push({ flow, date, assumed: true })
+
+  if (ordering === 'stated') {
+    explicitRows.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) || a.flow.sortKey.localeCompare(b.flow.sortKey),
+    )
+    const yearOnlyRows: ResolvedFlowDate[] = noMonth
+      .map((flow) => ({ flow, date: windowEnd, dateKind: 'yearOnly' as const }))
+      .sort((a, b) => a.flow.sortKey.localeCompare(b.flow.sortKey))
+    return [...explicitRows, ...yearOnlyRows]
   }
-  const tierOrder = (f: DraftFlow) => (f.kind === 'deposit' ? 0 : f.kind === 'sell' ? 1 : 2)
+
+  const assumedTier: 'optimistic' | 'pessimistic' =
+    ordering === 'pessimistic' ? 'pessimistic' : 'optimistic'
+  const undated: ResolvedFlowDate[] = assignAssumedDates(
+    noMonth,
+    windowStart,
+    windowEnd,
+    assumedTier,
+  ).map(({ flow, date }) => ({ flow, date, dateKind: 'assumed' as const }))
+
+  const dated = [...explicitRows, ...undated]
   dated.sort((a, b) => {
     const byDate = a.date.localeCompare(b.date)
     if (byDate !== 0) return byDate
-    const byTier = tierOrder(a.flow) - tierOrder(b.flow)
+    const byTier = tierOrder(a.flow, ordering) - tierOrder(b.flow, ordering)
     if (byTier !== 0) return byTier
     return a.flow.sortKey.localeCompare(b.flow.sortKey)
   })
   return dated
+}
+
+function dateLabelForResolved(
+  resolved: ResolvedFlowDate,
+  windowEnd: string,
+): string {
+  if (resolved.dateKind === 'assumed') return assumedDateLabel(resolved.date)
+  if (resolved.dateKind === 'yearOnly') return yearOnlyDateLabel(windowEnd)
+  return resolved.date
 }
 
 function describeDepositLabel(d: PortfolioDeposit | null, perpetual: boolean, year: number): string {
@@ -252,43 +364,30 @@ function actionSignedUsd(
   return a.type === 'buy' ? -gross : gross
 }
 
+function timelineStartBalanceUsd(
+  portfolio: SavedPortfolio,
+  scenarios: SavedScenario[],
+  year: number,
+  currentYear: number,
+  ctx: DepositResolveContext | null,
+): number {
+  let start = cashAtYear(portfolio, year - 1, scenarios, currentYear)
+  const opening = openingDeposit(portfolio)
+  if (opening && opening.year === year) {
+    start += openingCashUsd(portfolio, ctx?.usdToChf ?? null)
+  }
+  return start
+}
+
 function buildDraftFlows(
   portfolio: SavedPortfolio,
   scenarios: SavedScenario[],
   year: number,
   currentYear: number,
-  column: CashTimelineColumn,
+  _column: CashTimelineColumn,
   ctx?: DepositResolveContext | null,
 ): DraftFlow[] {
   const flows: DraftFlow[] = []
-
-  const openingRow = getDeposits(portfolio).find((d) => d.isOpening && d.year === year)
-  if (column === 'year' && openingRow && !depositNeedsFx(openingRow, ctx)) {
-    const usd = openingCashUsd(portfolio, ctx?.usdToChf ?? null)
-    if (usd > 0) {
-      flows.push({
-        kind: 'deposit',
-        sortKey: `deposit:${openingRow.id}:opening`,
-        id: openingRow.id,
-        label: 'Opening cash',
-        deposit: openingRow,
-        perpetual: false,
-        usd,
-        needsFx: false,
-      })
-    }
-  } else if (column === 'year' && openingRow && depositNeedsFx(openingRow, ctx)) {
-    flows.push({
-      kind: 'deposit',
-      sortKey: `deposit:${openingRow.id}:opening`,
-      id: openingRow.id,
-      label: 'Opening cash',
-      deposit: openingRow,
-      perpetual: false,
-      usd: null,
-      needsFx: true,
-    })
-  }
 
   for (const d of getDeposits(portfolio)) {
     if (d.isOpening) continue
@@ -362,6 +461,9 @@ export function buildCashLiquidityTimeline(
     currentYear?: number
     todayIso?: string
     ctx?: DepositResolveContext | null
+    ordering?: CashLedgerOrderingMode
+    displayCurrency?: DisplayCurrency
+    usdToChf?: number | null
   },
 ): CashLiquidityTimeline {
   const currentYear = opts.currentYear ?? new Date().getFullYear()
@@ -369,9 +471,12 @@ export function buildCashLiquidityTimeline(
   const ctx = opts.ctx ?? null
   const column = opts.column
   const year = column === 'now' ? currentYear : (opts.year ?? currentYear)
+  const ordering = opts.ordering ?? 'optimistic'
+  const displayCurrency = opts.displayCurrency ?? 'USD'
+  const usdToChf = opts.usdToChf ?? null
 
-  const assumptionNote =
-    'Optional Month on deposits and planned trades uses the 15th of that month. Rows without a month keep optimistic ordering (deposits and sells before buys) with illustrative dates marked (assumed). Yearly cash totals are unchanged; only ledger ordering uses the month.'
+  const assumptionNote = liquidityAssumptionNote(ordering)
+  const holdingsById = new Map(portfolio.holdings.map((h) => [h.id, h]))
 
   let windowStart: string
   let windowEnd: string
@@ -386,19 +491,26 @@ export function buildCashLiquidityTimeline(
   } else {
     windowStart = `${year}-01-01`
     windowEnd = `${year}-12-31`
-    startBalanceUsd = cashAtYear(portfolio, year - 1, scenarios, currentYear)
+    startBalanceUsd = timelineStartBalanceUsd(
+      portfolio,
+      scenarios,
+      year,
+      currentYear,
+      ctx,
+    )
     title = `Cash — ${year}`
   }
 
   const drafts = buildDraftFlows(portfolio, scenarios, year, currentYear, column, ctx)
-  const dated = resolveFlowDates(drafts, windowStart, windowEnd, year)
+  const dated = resolveFlowDates(drafts, windowStart, windowEnd, year, ordering)
 
   let balance = startBalanceUsd
   const lines: CashTimelineLine[] = []
   let firstDeficit: CashLiquidityTimeline['firstDeficit'] = null
 
-  for (const { flow, date, assumed } of dated) {
-    const dateLabel = assumed ? assumedDateLabel(date) : date
+  for (const resolved of dated) {
+    const { flow, date } = resolved
+    const dateLabel = dateLabelForResolved(resolved, windowEnd)
     if (flow.kind === 'deposit') {
       if (flow.needsFx) {
         lines.push({
@@ -437,10 +549,23 @@ export function buildCashLiquidityTimeline(
     if (deficit && !firstDeficit) {
       firstDeficit = { dateLabel, shortfallUsd: shortfallUsd! }
     }
+    const holding = holdingsById.get(flow.action.holdingId)
+    const priceLabel =
+      holding != null
+        ? buildActionPriceLabel(
+            flow.action,
+            holding,
+            scenarios,
+            currentYear,
+            displayCurrency,
+            usdToChf,
+          )
+        : undefined
     lines.push({
       date,
       dateLabel,
       label: flow.label,
+      priceLabel,
       signedUsd,
       balanceAfterUsd: balance,
       isDeficit: deficit,

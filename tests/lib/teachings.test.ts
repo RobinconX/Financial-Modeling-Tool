@@ -88,6 +88,11 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.cash')?.body).toContain('Mo')
     expect(getGuide('portfolio.chart')?.body).toContain('15th')
     expect(getGuide('portfolio.chart')?.body).toContain('floating panel')
+    expect(getGuide('portfolio.chart')?.body).toContain('Optimistic')
+    expect(getGuide('portfolio.chart')?.body).toContain('Pessimistic')
+    expect(getGuide('portfolio.chart')?.body).toContain('Stated date')
+    expect(getGuide('portfolio.chart')?.body).toContain('not a ledger row')
+    expect(getGuide('portfolio.chart')?.body).toContain('**auto**')
     expect(getGuide('portfolio.positions')?.body).toContain('Units held')
     expect(getGuide('portfolio.performance')?.body).toContain('Whole portfolio')
     expect(getGuide('portfolio.performance')?.body).toContain('TWR')
@@ -384,6 +389,7 @@ describe('teachings registry', () => {
     })
     expect(listChildGuides('settings.portfolio').map((c) => c.id)).toEqual([
       'settings.portfolioCash',
+      'settings.portfolioPositions',
       'settings.portfolioActuals',
       'settings.portfolioComparablesTrades',
     ])
@@ -403,6 +409,7 @@ describe('teachings registry', () => {
     const portfolioNode = settingsRoot.children.find((c) => c.guide.id === 'settings.portfolio')
     expect(portfolioNode?.children.map((c) => c.guide.id)).toEqual([
       'settings.portfolioCash',
+      'settings.portfolioPositions',
       'settings.portfolioActuals',
       'settings.portfolioComparablesTrades',
     ])

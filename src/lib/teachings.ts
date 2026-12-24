@@ -1007,9 +1007,13 @@ Same rules as **Positions → Intended actions**; multiple trades can share one 
 ### Cash in the grid
 
 - **Cash** row, **Now** only — click the pencil to edit **current cash (opening)** (same as the first row on the **Cash** tab)
-- **Now** and future **Cash** year columns show a blue **▸** — hover or tap for a **cash ledger** (opens in a floating panel, not clipped by the grid) through year-end: planned deposits, intended sells/buys, and a **running balance** after each step
-- Optional **Month** on deposits (**Cash** tab) and planned trades (grid or **Positions → Intended actions**) pins the ledger to the **15th** of that month; blank month keeps optimistic **(assumed)** ordering (deposits and sells before buys) within the year
-- Rows where cash goes negative show the **shortfall**. Past months still appear on the **Now** ledger when the full remaining deposit for the year counts in cash math
+- **Now** and future **Cash** year columns show a blue **▸** — hover or tap for a **cash ledger** (opens in a floating panel, not clipped by the grid) through year-end: **Start** (period-beginning cash), then planned deposits, intended sells/buys, and a **running balance** after each step
+- **Start** is opening cash on the plan’s opening calendar year, or carry-over from the prior year on later years — it is not a ledger row and does not move when you change ordering
+- Inside the ledger, pick **Optimistic**, **Pessimistic**, or **Stated date** ordering. The choice is remembered across cells and reloads. **Year** cash totals stay the same; only the **path** (and possible **shortfall** callout) changes
+- **Optimistic** — undated rows use illustrative **(assumed)** dates with deposits and sells before buys. **Pessimistic** — undated rows use **(assumed)** dates with buys first. **Stated date** — dated rows first (month → 15th); undated rows grouped at period-end as **(year only)**
+- **Buy/Sell** lines show the intended price per share or contract in your display currency (**auto** when the plan uses scenario or live price instead of an explicit trade price)
+- Optional **Month** on deposits (**Cash** tab) and planned trades pins rows to the **15th** of that month
+- Rows where the running balance goes negative show the **shortfall** for the active ordering. Past months still appear on the **Now** ledger when the full remaining deposit for the year counts in cash math
 - Surplus-linked deposits need a valid FX rate — otherwise the ledger shows **needs FX** instead of guessing a USD amount
 - Past **Cash** year cells have no ledger (read-only values only)
 
@@ -1125,9 +1129,9 @@ Opening **display currency 10k**, **2026** fixed deposit **5k**, perpetual **+2k
 
 Expand a row to set **Shares held** or **Units held**, projection basis (**Easy mcap**, **P/S**, etc.), and **Actions** by calendar year (buy/sell quantities).
 
-### Copy holdings…
+### Copy positions…
 
-Duplicate positions (optionally with actions) to another book.
+Duplicate holdings to other books (optionally with planned buy/sell actions). Hidden when only one book exists or **Shared positions** is on in Settings. Independent of **Shared cash**.
 
 > Without a **Saved projection**, forward value follows marks and actions only — not the equity path from **Projections**.
 
@@ -1313,7 +1317,7 @@ When open **equity** shares are marked from cached **price history** instead of 
 
 ### Return progression
 
-Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggle (default **Value**, remembered per book) tracks the scoped book from the first trade through today (equities and options). When you have logged **wires** but **no trades yet**, the chart still appears from the first wire date: **Value** follows settlement cash from wires (flat at 0% **TWR** until positions exist). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
+Below **Activity**, one line chart with a **Value** (or **CHF**) / **TWR** toggle (default **Value**, remembered per book) tracks the scoped book from the first trade through today (equities and options), or from the first Performance **wire** when that date is earlier than the first trade (cash-only days before the first buy show wire-funded **Value** at flat **TWR**). When you have logged **wires** but **no trades yet**, the chart still appears from the first wire date: **Value** follows settlement cash from wires (flat at 0% **TWR** until positions exist). Whole-book scope = all symbols on the book; one-ticker scope = that equity row plus options on the same underlying.
 
 ### Chart modes
 
@@ -1496,6 +1500,7 @@ Everything on this page stays on **this device** unless you export or link a fil
 One **Portfolio** panel groups portfolio-wide modes:
 
 - **Cash** — separate per book (default) or **Shared cash**
+- **Positions** — separate per book (default) or **Shared positions**
 - **Actuals** — **Shared actuals** (default) or separate per book
 
 Switching either mode asks for confirmation. Turning on a shared mode lets you pick which portfolio seeds the shared record (defaults to the one open on **Portfolio**); each book’s prior data is stashed for optional restore.
@@ -1561,6 +1566,7 @@ Open **Settings** and find the **Portfolio** section near the top.
 ### Subsections
 
 - **Cash** — shared vs separate cash plans (**settings.portfolioCash** guide)
+- **Positions** — shared vs separate holdings (**settings.portfolioPositions** guide)
 - **Actuals** — shared vs separate value actuals and money-in (**settings.portfolioActuals** guide)
 
 > New portfolio-wide settings belong in this section: implement them in **SettingsPortfolioSection** with their own **data-guide-anchor** and child guide id under **settings.portfolio***.
@@ -1571,7 +1577,7 @@ Each subsection has its own **Guide** button for detail.
 
 ## How to interpret
 
-Cash mode and actuals mode are independent — you can mix shared cash with separate actuals, or the reverse.
+Cash, positions, and actuals modes are independent — e.g. shared holdings with separate cash plans per book.
 
 ## Example
 
@@ -1613,7 +1619,7 @@ Books **Growth** and **Conservative** each had different **2024** month-end valu
     status: 'ready',
     location: { tab: 'settings', anchor: 'settings.portfolioActuals' },
     parentId: 'settings.portfolio',
-    order: 1,
+    order: 2,
   },
 
   'settings.portfolioCash': {
@@ -1648,6 +1654,46 @@ Books **Growth** and **Conservative** each had different deposits. You enable **
     parentId: 'settings.portfolio',
     order: 0,
   },
+
+  'settings.portfolioPositions': {
+    id: 'settings.portfolioPositions',
+    title: 'Portfolio positions mode',
+    summary:
+      'Use separate holdings per portfolio book, or one shared positions list for all books — planned actions stay per book.',
+    body: `## How it works
+
+### Separate per portfolio
+
+Default. **Portfolio → Positions** edits only the selected book. **Copy positions…** can push holdings to other books (optional planned actions).
+
+### Shared positions
+
+One holdings list (stocks, options, manuals, year overrides, sort order) for **every** portfolio. **Portfolio → Positions** shows **Same positions for every portfolio.**
+
+> Turning on shared positions opens a confirmation with a portfolio picker (defaults to the book open on Portfolio). Planned **buy/sell actions** stay on each book.
+
+Each book’s previous holdings are **stashed** when you enable shared mode.
+
+### Switch back
+
+Choose **Separate per portfolio** — **Restore stashed** or **Apply shared to all** (same pattern as shared cash).
+
+## How to interpret
+
+Charts and grids read the active mode. Shared positions apply to every linked portfolio series at once; action scenarios can still differ per book.
+
+Top-bar **Copy** clones a book with its actions; holdings come from the shared list when shared mode is on.
+
+## Example
+
+Books **Growth** and **Conservative** share the same tickers but different 2028 sell plans. Enable **Shared positions** while **Growth** is open — both books show Growth’s shares and options; each book keeps its own action rows.
+`,
+    status: 'ready',
+    location: { tab: 'settings', anchor: 'settings.portfolioPositions' },
+    parentId: 'settings.portfolio',
+    order: 1,
+  },
+
   'settings.portfolioComparablesTrades': {
     id: 'settings.portfolioComparablesTrades',
     title: 'Comparables trade markers',
@@ -1672,7 +1718,7 @@ You log buys often while screening comparables. Enable the default — tick **AA
     status: 'ready',
     location: { tab: 'settings', anchor: 'settings.portfolioComparablesTrades' },
     parentId: 'settings.portfolio',
-    order: 2,
+    order: 3,
   },
 
   'settings.feedback': {

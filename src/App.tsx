@@ -17,6 +17,7 @@ import { usePortfolioTrades } from './hooks/usePortfolioTrades'
 import { usePortfolioExternalCash } from './hooks/usePortfolioExternalCash'
 import { usePortfolioActuals } from './hooks/usePortfolioActuals'
 import { usePortfolioSharedCash } from './hooks/usePortfolioSharedCash'
+import { usePortfolioSharedPositions } from './hooks/usePortfolioSharedPositions'
 import {
   applyPortfolioActualsModeSetting,
   getPortfolioActualsMode,
@@ -27,7 +28,13 @@ import {
   getPortfolioCashMode,
   type PortfolioCashMode,
 } from './lib/portfolioCashMode'
+import {
+  applyPortfolioPositionsModeSetting,
+  getPortfolioPositionsMode,
+  type PortfolioPositionsMode,
+} from './lib/portfolioPositionsMode'
 import { resolvePortfoliosCash } from './lib/portfolioSharedCash'
+import { resolvePortfoliosPositions } from './lib/portfolioSharedPositions'
 import { DataSettingsPanel } from './components/settings/DataSettingsPanel'
 import { QuoteLoadingHint } from './components/common/QuoteLoadingHint'
 import { QuoteHealthProvider } from './context/QuoteHealthContext'
@@ -312,25 +319,42 @@ export default function App() {
     dismissStorageRecovery: dismissPortfolioActualsStorageRecovery,
   } = portfolioActuals
   const portfolioSharedCash = usePortfolioSharedCash()
+  const portfolioSharedPositions = usePortfolioSharedPositions()
   const [portfolioCashMode, setPortfolioCashMode] =
     useState<PortfolioCashMode>(getPortfolioCashMode)
+  const [portfolioPositionsMode, setPortfolioPositionsMode] =
+    useState<PortfolioPositionsMode>(getPortfolioPositionsMode)
   const [portfolioActualsMode, setPortfolioActualsMode] = useState<PortfolioActualsMode>(
     getPortfolioActualsMode,
   )
 
-  const portfoliosForCash = useMemo(
-    () =>
-      resolvePortfoliosCash(
-        portfolios,
-        portfolioCashMode,
-        portfolioSharedCash.sharedCash,
-      ),
-    [portfolios, portfolioCashMode, portfolioSharedCash.sharedCash],
-  )
+  const portfoliosForCash = useMemo(() => {
+    const cashResolved = resolvePortfoliosCash(
+      portfolios,
+      portfolioCashMode,
+      portfolioSharedCash.sharedCash,
+    )
+    return resolvePortfoliosPositions(
+      cashResolved,
+      portfolioPositionsMode,
+      portfolioSharedPositions.sharedPositions,
+    )
+  }, [
+    portfolios,
+    portfolioCashMode,
+    portfolioSharedCash.sharedCash,
+    portfolioPositionsMode,
+    portfolioSharedPositions.sharedPositions,
+  ])
 
   function setPortfolioCashModeAndPersist(mode: PortfolioCashMode) {
     applyPortfolioCashModeSetting(mode)
     setPortfolioCashMode(mode)
+  }
+
+  function setPortfolioPositionsModeAndPersist(mode: PortfolioPositionsMode) {
+    applyPortfolioPositionsModeSetting(mode)
+    setPortfolioPositionsMode(mode)
   }
 
   function setPortfolioActualsModeAndPersist(mode: PortfolioActualsMode) {
@@ -668,6 +692,10 @@ export default function App() {
                 sharedCash={portfolioSharedCash.sharedCash}
                 sharedCashError={portfolioSharedCash.error}
                 onSharedCashPatch={portfolioSharedCash.updateFromPortfolioPatch}
+                portfolioPositionsMode={portfolioPositionsMode}
+                sharedPositions={portfolioSharedPositions.sharedPositions}
+                sharedPositionsError={portfolioSharedPositions.error}
+                onSharedPositionsPatch={portfolioSharedPositions.updateFromPortfolioPatch}
                 portfolioActualsMode={portfolioActualsMode}
                 portfolioTrades={portfolioTradesState}
                 portfolioTradesError={portfolioTradesError}
@@ -738,6 +766,10 @@ export default function App() {
                 onPortfolioCashModeChange={setPortfolioCashModeAndPersist}
                 sharedCash={portfolioSharedCash.sharedCash}
                 replaceSharedCash={portfolioSharedCash.replace}
+                portfolioPositionsMode={portfolioPositionsMode}
+                onPortfolioPositionsModeChange={setPortfolioPositionsModeAndPersist}
+                sharedPositions={portfolioSharedPositions.sharedPositions}
+                replaceSharedPositions={portfolioSharedPositions.replace}
                 portfolioActualsMode={portfolioActualsMode}
                 onPortfolioActualsModeChange={setPortfolioActualsModeAndPersist}
                 portfolioActuals={portfolioActuals.actuals}

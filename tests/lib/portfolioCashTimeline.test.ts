@@ -8,6 +8,7 @@ import {
   newOpeningDeposit,
   newPortfolio,
   normalizePortfolioCashModel,
+  openingCashUsd,
 } from '../../src/lib/portfolio'
 import type { SavedScenario } from '../../src/types'
 
@@ -95,7 +96,7 @@ describe('buildCashLiquidityTimeline', () => {
     expect(tl.firstDeficit?.shortfallUsd).toBe(5_000)
   })
 
-  it('includes opening cash as first ledger line for the year column', () => {
+  it('puts opening cash in Start header only for the year column (not a ledger row)', () => {
     const sc = scenario()
     const p = normalizePortfolioCashModel({
       ...newPortfolio('P'),
@@ -110,9 +111,39 @@ describe('buildCashLiquidityTimeline', () => {
       currentYear,
     })
 
-    expect(tl.startBalanceUsd).toBe(cashAtYear(p, currentYear - 1, [sc], currentYear))
-    expect(tl.lines[0]?.label).toBe('Opening cash')
+    expect(tl.startBalanceUsd).toBe(
+      cashAtYear(p, currentYear - 1, [sc], currentYear) + openingCashUsd(p, null),
+    )
+    expect(tl.lines.some((l) => l.label === 'Opening cash')).toBe(false)
     expect(tl.endBalanceUsd).toBe(cashAtYear(p, currentYear, [sc], currentYear))
+  })
+
+  it('never emits Opening cash as a ledger row for any ordering mode', () => {
+    const sc = scenario()
+    const h = { ...newHolding('AAA'), id: 'h1', scenarioId: sc.id, sharesHeld: 0 }
+    const p = normalizePortfolioCashModel({
+      ...newPortfolio('P'),
+      deposits: [
+        newOpeningDeposit(50_000, currentYear),
+        { id: 'd-plain', year: currentYear, amount: 2_000, source: 'fixed' },
+      ],
+      holdings: [h],
+      actions: [
+        { ...newAction('buy', h.id, currentYear), shares: 10, price: 100 },
+        { ...newAction('sell', h.id, currentYear), shares: 5, price: 100 },
+      ],
+    })
+
+    for (const ordering of ['optimistic', 'pessimistic', 'stated'] as const) {
+      const tl = buildCashLiquidityTimeline(p, [sc], {
+        column: 'year',
+        year: currentYear,
+        currentYear,
+        ordering,
+      })
+      expect(tl.lines.some((l) => l.label === 'Opening cash')).toBe(false)
+      expect(tl.startBalanceUsd).toBe(openingCashUsd(p, null))
+    }
   })
 
   it('reconciles end balance with cashAtYear for a future year column', () => {
@@ -255,6 +286,134 @@ describe('buildCashLiquidityTimeline', () => {
 
     expect(tl.lines.some((l) => l.label.startsWith('Planned deposit'))).toBe(true)
     expect(tl.lines.find((l) => l.label.startsWith('Planned deposit'))?.signedUsd).toBe(5_000)
+  })
+
+  it('orders buys before deposits and sells under pessimistic assumed dates', () => {
+    const sc = scenario()
+    const h = { ...newHolding('AAA'), id: 'h1', scenarioId: sc.id, sharesHeld: 0 }
+    const p = normalizePortfolioCashModel({
+      ...newPortfolio('P'),
+      deposits: [
+        newOpeningDeposit(100_000, currentYear),
+        { id: 'd2', year: currentYear, amount: 20_000, source: 'fixed' },
+      ],
+      holdings: [h],
+      actions: [
+        { ...newAction('buy', h.id, currentYear), shares: 10, price: 100 },
+        { ...newAction('sell', h.id, currentYear), shares: 5, price: 100 },
+      ],
+    })
+
+    const tl = buildCashLiquidityTimeline(p, [sc], {
+      column: 'now',
+      currentYear,
+      todayIso: `${currentYear}-06-01`,
+      ordering: 'pessimistic',
+    })
+
+    const kinds = tl.lines.map((l) =>
+      l.label.startsWith('Planned deposit')
+        ? 'deposit'
+        : l.label.startsWith('Sell')
+          ? 'sell'
+          : 'buy',
+    )
+    const depIdx = kinds.indexOf('deposit')
+    const sellIdx = kinds.indexOf('sell')
+    const buyIdx = kinds.indexOf('buy')
+    expect(buyIdx).toBeGreaterThanOrEqual(0)
+    expect(sellIdx).toBeGreaterThan(buyIdx)
+    expect(depIdx).toBeGreaterThan(sellIdx)
+    expect(tl.lines.every((l) => l.dateLabel.includes('(assumed)'))).toBe(true)
+  })
+
+  it('shows shortfall under pessimistic when optimistic path would not', () => {
+    const sc = scenario()
+    const h = { ...newHolding('AAA'), id: 'h1', scenarioId: sc.id, sharesHeld: 0 }
+    const p = normalizePortfolioCashModel({
+      ...newPortfolio('P'),
+      deposits: [
+        newOpeningDeposit(5_000, currentYear),
+        { id: 'd2', year: currentYear, amount: 20_000, source: 'fixed' },
+      ],
+      holdings: [h],
+      actions: [{ ...newAction('buy', h.id, currentYear), shares: 100, price: 100 }],
+    })
+
+    const optimistic = buildCashLiquidityTimeline(p, [sc], {
+      column: 'now',
+      currentYear,
+      todayIso: `${currentYear}-01-15`,
+      ordering: 'optimistic',
+    })
+    const pessimistic = buildCashLiquidityTimeline(p, [sc], {
+      column: 'now',
+      currentYear,
+      todayIso: `${currentYear}-01-15`,
+      ordering: 'pessimistic',
+    })
+
+    expect(optimistic.firstDeficit).toBeNull()
+    expect(pessimistic.firstDeficit?.shortfallUsd).toBe(5_000)
+  })
+
+  it('places undated rows after dated rows in stated date mode', () => {
+    const sc = scenario()
+    const h = { ...newHolding('AAA'), id: 'h1', scenarioId: sc.id, sharesHeld: 0 }
+    const p = normalizePortfolioCashModel({
+      ...newPortfolio('P'),
+      deposits: [
+        newOpeningDeposit(100_000, currentYear),
+        { id: 'd-mar', year: currentYear, amount: 1_000, source: 'fixed', month: 3 },
+        { id: 'd-plain', year: currentYear, amount: 2_000, source: 'fixed' },
+      ],
+      holdings: [h],
+      actions: [{ ...newAction('sell', h.id, currentYear), shares: 1, price: 100 }],
+    })
+
+    const tl = buildCashLiquidityTimeline(p, [sc], {
+      column: 'year',
+      year: currentYear,
+      currentYear,
+      ordering: 'stated',
+    })
+
+    const mar = isoDateForPlanMonth(currentYear, 3)
+    const marIdx = tl.lines.findIndex((l) => l.dateLabel === mar)
+    const yearOnlyIdx = tl.lines.findIndex((l) => l.dateLabel.includes('(year only)'))
+    expect(marIdx).toBeGreaterThanOrEqual(0)
+    expect(yearOnlyIdx).toBeGreaterThan(marIdx)
+    expect(tl.lines.filter((l) => l.dateLabel.includes('(assumed)')).length).toBe(0)
+    const tail = tl.lines.slice(yearOnlyIdx)
+    expect(tail.length).toBeGreaterThanOrEqual(2)
+    expect(tail.every((l) => l.dateLabel.endsWith('(year only)'))).toBe(true)
+  })
+
+  it('includes per-action price labels with auto tag when price is implicit', () => {
+    const sc = scenario()
+    const h = { ...newHolding('AAA'), id: 'h1', scenarioId: sc.id, sharesHeld: 0 }
+    const p = normalizePortfolioCashModel({
+      ...newPortfolio('P'),
+      deposits: [newOpeningDeposit(50_000, currentYear)],
+      holdings: [h],
+      actions: [
+        { ...newAction('buy', h.id, currentYear), shares: 2, price: 25 },
+        { ...newAction('sell', h.id, currentYear), shares: 1 },
+      ],
+    })
+
+    const tl = buildCashLiquidityTimeline(p, [sc], {
+      column: 'year',
+      year: currentYear,
+      currentYear,
+      ordering: 'optimistic',
+      displayCurrency: 'USD',
+    })
+
+    const explicitBuy = tl.lines.find((l) => l.label.startsWith('Buy'))
+    const autoSell = tl.lines.find((l) => l.label.startsWith('Sell'))
+    expect(explicitBuy?.priceLabel).toBe('@ $25.00/sh')
+    expect(autoSell?.priceLabel).toBe('@ $10.00/sh (auto)')
   })
 
   it('returns empty message when no flows', () => {

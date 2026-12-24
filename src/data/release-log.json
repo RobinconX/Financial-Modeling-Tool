@@ -1,5 +1,17 @@
 [
   {
+    "releasedAt": "2026-12-24",
+    "prodSha": "pending",
+    "headline": "Cash hover polish, shared positions & pre-trade performance",
+    "notes": [
+      "The performance chart now shows the cash-only period before your first trade when you had earlier deposits.",
+      "With shared cash, Copy positions is back; shared positions keeps holdings aligned across portfolios while planned trades stay separate.",
+      "The cash hover card adds ledger ordering (optimistic, pessimistic, or stated date) and shows intended trade prices.",
+      "Opening cash appears in the Start header instead of on its own row."
+    ],
+    "pending": true
+  },
+  {
     "releasedAt": "2026-12-17",
     "prodSha": "3256f68acc7ecae0bb9e5703674544ba9b1f7b49",
     "headline": "Cash liquidity ledger, planned month on deposits & trades",

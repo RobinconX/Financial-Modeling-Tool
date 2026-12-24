@@ -52,6 +52,12 @@ import {
   buildSwitchToShared,
   type SwitchToPerPortfolioChoice,
 } from '../../lib/portfolioCashModeSwitch'
+import type { PortfolioPositionsMode } from '../../lib/portfolioPositionsMode'
+import {
+  buildSwitchPositionsToPerPortfolio,
+  buildSwitchPositionsToShared,
+  type SwitchPositionsToPerPortfolioChoice,
+} from '../../lib/portfolioPositionsModeSwitch'
 import type { PortfolioActualsMode } from '../../lib/portfolioActualsMode'
 import {
   buildSwitchActualsToPerPortfolio,
@@ -66,6 +72,7 @@ import type {
   PortfolioActualsState,
   PortfolioContributionsState,
   PortfolioSharedCashState,
+  PortfolioSharedPositionsState,
   SavedPortfolio,
 } from '../../types'
 
@@ -77,6 +84,10 @@ type Props = {
   onPortfolioCashModeChange: (mode: PortfolioCashMode) => void
   sharedCash: PortfolioSharedCashState
   replaceSharedCash: (next: PortfolioSharedCashState) => boolean
+  portfolioPositionsMode: PortfolioPositionsMode
+  onPortfolioPositionsModeChange: (mode: PortfolioPositionsMode) => void
+  sharedPositions: PortfolioSharedPositionsState
+  replaceSharedPositions: (next: PortfolioSharedPositionsState) => boolean
   portfolioActualsMode: PortfolioActualsMode
   onPortfolioActualsModeChange: (mode: PortfolioActualsMode) => void
   portfolioActuals: PortfolioActualsState
@@ -93,6 +104,10 @@ export function DataSettingsPanel({
   onPortfolioCashModeChange,
   sharedCash,
   replaceSharedCash,
+  portfolioPositionsMode,
+  onPortfolioPositionsModeChange,
+  sharedPositions,
+  replaceSharedPositions,
   portfolioActualsMode,
   onPortfolioActualsModeChange,
   portfolioActuals,
@@ -116,6 +131,10 @@ export function DataSettingsPanel({
   const [sharedSeedPortfolioId, setSharedSeedPortfolioId] = useState<string | null>(null)
   const [sharedSeedCurrency, setSharedSeedCurrency] = useState<DisplayCurrency>('USD')
   const [cashModeError, setCashModeError] = useState<string | null>(null)
+  const [pendingPositionsMode, setPendingPositionsMode] =
+    useState<PortfolioPositionsMode | null>(null)
+  const [positionsSeedPortfolioId, setPositionsSeedPortfolioId] = useState<string | null>(null)
+  const [positionsModeError, setPositionsModeError] = useState<string | null>(null)
   const [pendingActualsMode, setPendingActualsMode] =
     useState<PortfolioActualsMode | null>(null)
   const [actualsSeedPortfolioId, setActualsSeedPortfolioId] = useState<string | null>(null)
@@ -465,6 +484,61 @@ export function DataSettingsPanel({
     remountApp()
   }
 
+  function requestPositionsMode(next: PortfolioPositionsMode) {
+    if (next === portfolioPositionsMode) return
+    setPositionsModeError(null)
+    if (next === 'shared') {
+      const id = openPortfolio?.id ?? portfolios[0]?.id ?? null
+      setPositionsSeedPortfolioId(id)
+    }
+    setPendingPositionsMode(next)
+  }
+
+  function confirmSwitchPositionsToShared() {
+    const seed = portfolios.find((p) => p.id === positionsSeedPortfolioId)
+    if (!seed) {
+      setPositionsModeError('Choose a portfolio to seed shared positions.')
+      setPendingPositionsMode(null)
+      return
+    }
+    const built = buildSwitchPositionsToShared(portfolios, seed.id)
+    if ('error' in built) {
+      setPositionsModeError(built.error)
+      setPendingPositionsMode(null)
+      return
+    }
+    if (
+      !replacePortfolios(built.portfolios) ||
+      !replaceSharedPositions(built.sharedPositions)
+    ) {
+      setPositionsModeError('Could not save portfolio positions.')
+      setPendingPositionsMode(null)
+      return
+    }
+    onPortfolioPositionsModeChange('shared')
+    setPendingPositionsMode(null)
+    setPositionsSeedPortfolioId(null)
+    setMessage('Portfolio positions are now shared across all books.')
+    remountApp()
+  }
+
+  function confirmSwitchPositionsToPerPortfolio(choice: SwitchPositionsToPerPortfolioChoice) {
+    const next = buildSwitchPositionsToPerPortfolio(portfolios, sharedPositions, choice)
+    if (!replacePortfolios(next)) {
+      setPositionsModeError('Could not save portfolios.')
+      setPendingPositionsMode(null)
+      return
+    }
+    onPortfolioPositionsModeChange('perPortfolio')
+    setPendingPositionsMode(null)
+    setMessage(
+      choice === 'restore'
+        ? 'Restored each portfolio’s stashed positions.'
+        : 'Applied shared positions to every portfolio.',
+    )
+    remountApp()
+  }
+
   return (
     <div className="max-w-xl space-y-5" data-guide-anchor="settings">
       <div className="flex items-start justify-between gap-3">
@@ -485,6 +559,9 @@ export function DataSettingsPanel({
         onRequestCashMode={requestCashMode}
         sharedCash={sharedCash}
         cashModeError={cashModeError}
+        portfolioPositionsMode={portfolioPositionsMode}
+        onRequestPositionsMode={requestPositionsMode}
+        positionsModeError={positionsModeError}
         portfolioActualsMode={portfolioActualsMode}
         onRequestActualsMode={requestActualsMode}
         portfolioActuals={portfolioActuals}
@@ -814,6 +891,42 @@ export function DataSettingsPanel({
         </p>
       )}
 
+      {pendingPositionsMode === 'shared' && portfolioPositionsMode !== 'shared' ? (
+        <ConfirmDialog
+          title="Use shared portfolio positions?"
+          danger={false}
+          confirmLabel="Use shared positions"
+          cancelLabel="Cancel"
+          onClose={() => {
+            setPendingPositionsMode(null)
+            setPositionsSeedPortfolioId(null)
+          }}
+          onConfirm={confirmSwitchPositionsToShared}
+        >
+          <p className="leading-relaxed">
+            Shared positions start from{' '}
+            <select
+              className="select-compact mx-0.5 inline-block max-w-[14rem] align-baseline font-semibold text-white"
+              value={positionsSeedPortfolioId ?? ''}
+              disabled={portfolios.length === 0}
+              aria-label="Portfolio to seed shared positions from"
+              onChange={(e) => setPositionsSeedPortfolioId(e.target.value)}
+            >
+              {portfolios.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            . Planned buy/sell actions on each book are not shared.
+          </p>
+          <p>
+            Each book’s current holdings are stashed so you can restore them if you switch back to
+            separate positions later.
+          </p>
+        </ConfirmDialog>
+      ) : null}
+
       {pendingCashMode === 'shared' && portfolioCashMode !== 'shared' ? (
         <ConfirmDialog
           title="Use shared portfolio cash?"
@@ -954,6 +1067,57 @@ export function DataSettingsPanel({
                 type="button"
                 className="btn-primary !py-1.5 !text-xs"
                 onClick={() => confirmSwitchActualsToPerPortfolio('applyShared')}
+              >
+                Apply shared to all
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingPositionsMode === 'perPortfolio' && portfolioPositionsMode === 'shared' ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPendingPositionsMode(null)}
+        >
+          <div
+            className="card w-full max-w-md space-y-4 p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-semibold text-white">Separate positions per portfolio</h3>
+            <div className="space-y-2 text-sm text-white/65">
+              <p>How should each portfolio get its holdings back?</p>
+              <p>
+                <span className="font-semibold text-white">Restore stashed</span> — put back each
+                book’s positions from before you turned on shared positions.
+              </p>
+              <p>
+                <span className="font-semibold text-white">Apply shared to all</span> — copy the
+                current shared holdings onto every book (holding ids remapped per book; actions
+                unchanged).
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                className="btn-ghost !py-1.5 !text-xs"
+                onClick={() => setPendingPositionsMode(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-ghost !py-1.5 !text-xs"
+                onClick={() => confirmSwitchPositionsToPerPortfolio('restore')}
+              >
+                Restore stashed
+              </button>
+              <button
+                type="button"
+                className="btn-primary !py-1.5 !text-xs"
+                onClick={() => confirmSwitchPositionsToPerPortfolio('applyShared')}
               >
                 Apply shared to all
               </button>

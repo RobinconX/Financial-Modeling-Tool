@@ -20,6 +20,7 @@ import {
 } from './portfolioBookActuals'
 import { stripPortfolioActuals } from './portfolioActuals'
 import { normalizePortfolioCashStash } from './portfolioSharedCash'
+import { normalizePortfolioPositionsStash } from './portfolioSharedPositions'
 import {
   newDeposit,
   newHolding,
@@ -345,6 +346,7 @@ function normalizePortfolio(raw: unknown): SavedPortfolio | null {
   }
 
   const cashStash = normalizePortfolioCashStash(raw.cashStash)
+  const positionsStash = normalizePortfolioPositionsStash(raw.positionsStash)
   const portfolioMoneyIn = normalizePortfolioMoneyIn(raw.portfolioMoneyIn)
   const actualsRecordStash = normalizeActualsRecordStash(raw.actualsRecordStash)
 
@@ -363,6 +365,7 @@ function normalizePortfolio(raw: unknown): SavedPortfolio | null {
     targetCompound,
     goalSpeed,
     cashStash,
+    positionsStash,
     portfolioMoneyIn,
     actualsRecordStash,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : now,
