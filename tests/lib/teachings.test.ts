@@ -259,6 +259,7 @@ describe('teachings registry', () => {
       expect(g?.body, id).toContain('## Example')
     }
     expect(getGuide('income-cost.budget')?.title).toBe('Budget')
+    expect(getGuide('income-cost.budget')?.body).toContain('matches each table')
     expect(listChildGuides('income-cost').map((g) => g.id)).toEqual([
       'income-cost.budget',
       'income-cost.monthly',

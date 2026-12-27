@@ -4,6 +4,7 @@ import { formatMoney } from '../../lib/format'
 import {
   buildScenarioSankeyData,
   INCOME_COST_CURRENCY,
+  type CashflowTableSort,
   type SankeyNode,
   type SankeyNodeKind,
 } from '../../lib/incomeCost'
@@ -13,6 +14,8 @@ type Props = {
   lines: CashflowLine[]
   scenarioId: string
   scenarioName: string
+  incomeSort: CashflowTableSort
+  costSort: CashflowTableSort
   /** Grow to parent height (fullscreen overlay) */
   fillContainer?: boolean
 }
@@ -267,9 +270,14 @@ export function YearSankey({
   lines,
   scenarioId,
   scenarioName,
+  incomeSort,
+  costSort,
   fillContainer = false,
 }: Props) {
-  const data = buildScenarioSankeyData(lines, scenarioId)
+  const data = useMemo(
+    () => buildScenarioSankeyData(lines, scenarioId, { incomeSort, costSort }),
+    [lines, scenarioId, incomeSort, costSort],
+  )
   const containerRef = useRef<HTMLDivElement>(null)
   const [tip, setTip] = useState<TipState | null>(null)
 
