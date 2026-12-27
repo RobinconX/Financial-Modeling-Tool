@@ -323,6 +323,28 @@ export function sortLines(
   })
 }
 
+/** Same row order as Budget Income/Cost tables (recurring block, then one-time). */
+export function orderedLinesForBudgetTable(
+  lines: CashflowLine[],
+  scenarioId: string,
+  kind: CashflowKind,
+  sort: CashflowTableSort,
+): CashflowLine[] {
+  const kindLines = lines.filter((l) => l.kind === kind && l.scenarioId === scenarioId)
+  const { key, dir } = sort
+  const recurring = sortLines(
+    kindLines.filter((l) => l.cadence === 'recurring'),
+    key,
+    dir,
+  )
+  const oneTime = sortLines(
+    kindLines.filter((l) => l.cadence === 'one-time'),
+    key,
+    dir,
+  )
+  return [...recurring, ...oneTime]
+}
+
 export function setAmountFromMonthly(line: CashflowLine, monthly: number): CashflowLine {
   const m = Number.isFinite(monthly) && monthly >= 0 ? monthly : 0
   return {
@@ -478,15 +500,28 @@ export type SankeyLink = {
  *   incomes (+ gap if underfunded) → Total income → costs + Left over
  * Values are CHF yearly. Guarantees inflow = outflow at the pool node.
  */
+export type ScenarioSankeySort = {
+  incomeSort?: CashflowTableSort
+  costSort?: CashflowTableSort
+}
+
 export function buildScenarioSankeyData(
   lines: CashflowLine[],
   scenarioId: string,
+  sankeySort: ScenarioSankeySort = {},
 ): { nodes: SankeyNode[]; links: SankeyLink[] } | null {
+  const incomeSort = sankeySort.incomeSort ?? DEFAULT_CASHFLOW_TABLE_SORT
+  const costSort = sankeySort.costSort ?? DEFAULT_CASHFLOW_TABLE_SORT
+
   const ys = linesForScenario(lines, scenarioId).filter((l) => l.yearlyAmount > 0)
   if (ys.length === 0) return null
 
-  const incomes = ys.filter((l) => l.kind === 'income')
-  const costs = ys.filter((l) => l.kind === 'cost')
+  const incomes = orderedLinesForBudgetTable(lines, scenarioId, 'income', incomeSort).filter(
+    (l) => l.yearlyAmount > 0,
+  )
+  const costs = orderedLinesForBudgetTable(lines, scenarioId, 'cost', costSort).filter(
+    (l) => l.yearlyAmount > 0,
+  )
   const totals = scenarioTotals(lines, scenarioId)
   if (totals.incomeYearly <= 0 && totals.costYearly <= 0) return null
 
