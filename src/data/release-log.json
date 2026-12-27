@@ -1,12 +1,11 @@
 [
   {
     "releasedAt": "2026-12-27",
-    "prodSha": "pending",
+    "prodSha": "4fc7d24d35f30fd9264ee091422376992299c062",
     "headline": "Budget Sankey follows table sort",
     "notes": [
       "On Budget, the cash-flow Sankey follows the Income and Costs table sort order (recurring, then one-time) and updates live when you click a column header."
-    ],
-    "pending": true
+    ]
   },
   {
     "releasedAt": "2026-12-24",
