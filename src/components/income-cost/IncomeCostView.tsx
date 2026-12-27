@@ -16,6 +16,7 @@ import { FullscreenChart } from '../common/FullscreenChart'
 import { YearOverview } from './YearOverview'
 import { CashflowTable } from './CashflowTable'
 import { YearSankey } from './YearSankey'
+import { usePersistedCashflowTableSort } from './usePersistedCashflowTableSort'
 import { MonthlyBudgetView } from './MonthlyBudgetView'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 import { CopyScenarioDialog } from './CopyScenarioDialog'
@@ -159,6 +160,9 @@ export function IncomeCostView({
     () => (scenarioId ? scenarioTotals(lines, scenarioId) : null),
     [lines, scenarioId],
   )
+
+  const [incomeSort, setIncomeSort] = usePersistedCashflowTableSort('income')
+  const [costSort, setCostSort] = usePersistedCashflowTableSort('cost')
 
   function startRename(s: CashflowScenario) {
     setRenamingId(s.id)
@@ -399,6 +403,8 @@ export function IncomeCostView({
               kind="income"
               scenarioId={selected.id}
               lines={lines}
+              sort={incomeSort}
+              onSortChange={setIncomeSort}
               onChange={upsertLine}
               onRemove={(id) => {
                 const row = lines.find((l) => l.id === id)
@@ -413,6 +419,8 @@ export function IncomeCostView({
               kind="cost"
               scenarioId={selected.id}
               lines={lines}
+              sort={costSort}
+              onSortChange={setCostSort}
               onChange={upsertLine}
               onRemove={(id) => {
                 const row = lines.find((l) => l.id === id)
@@ -435,6 +443,8 @@ export function IncomeCostView({
                 lines={lines}
                 scenarioId={selected.id}
                 scenarioName={selected.name}
+                incomeSort={incomeSort}
+                costSort={costSort}
               />
             </FullscreenChart>
           </div>

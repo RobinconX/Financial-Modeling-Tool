@@ -6,16 +6,14 @@ import {
   formatPaymentScheduleSummary,
   lineMonthly,
   normalizeMonths,
+  orderedLinesForBudgetTable,
   paymentMonths,
   setAmountFromMonthly,
   setAmountFromYearly,
-  sortLines,
+  type CashflowTableSort,
   type SortKey,
 } from '../../lib/incomeCost'
-import {
-  loadCashflowTableSort,
-  saveCashflowTableSort,
-} from '../../lib/incomeCostStorage'
+import { toggleCashflowTableSort } from './usePersistedCashflowTableSort'
 import { formatMoney, parseMoney } from '../../lib/format'
 import { formatInputNumber } from '../common/MoneyInput'
 
@@ -26,52 +24,37 @@ type Props = {
   kind: CashflowKind
   scenarioId: string
   lines: CashflowLine[]
+  sort: CashflowTableSort
+  onSortChange: (sort: CashflowTableSort) => void
   onChange: (line: CashflowLine) => void
   onRemove: (id: string) => void
   onAdd: (cadence: CashflowCadence) => void
 }
 
-export function CashflowTable({ kind, scenarioId, lines, onChange, onRemove, onAdd }: Props) {
-  const [sort, setSort] = useState(() => loadCashflowTableSort(kind))
+export function CashflowTable({
+  kind,
+  scenarioId,
+  lines,
+  sort,
+  onSortChange,
+  onChange,
+  onRemove,
+  onAdd,
+}: Props) {
   const { key: sortKey, dir: sortDir } = sort
 
-  useEffect(() => {
-    saveCashflowTableSort(kind, sort)
-  }, [kind, sort])
-
-  const kindLines = useMemo(
-    () => lines.filter((l) => l.kind === kind && l.scenarioId === scenarioId),
-    [lines, kind, scenarioId],
-  )
-  const recurring = useMemo(
-    () =>
-      sortLines(
-        kindLines.filter((l) => l.cadence === 'recurring'),
-        sortKey,
-        sortDir,
-      ),
-    [kindLines, sortKey, sortDir],
-  )
-  const oneTime = useMemo(
-    () =>
-      sortLines(
-        kindLines.filter((l) => l.cadence === 'one-time'),
-        sortKey,
-        sortDir,
-      ),
-    [kindLines, sortKey, sortDir],
-  )
+  const { recurring, oneTime } = useMemo(() => {
+    const ordered = orderedLinesForBudgetTable(lines, scenarioId, kind, sort)
+    const recurringRows = ordered.filter((l) => l.cadence === 'recurring')
+    const oneTimeRows = ordered.filter((l) => l.cadence === 'one-time')
+    return { recurring: recurringRows, oneTime: oneTimeRows }
+  }, [lines, scenarioId, kind, sort])
 
   const title = kind === 'cost' ? 'Costs' : 'Income'
   const accent = kind === 'cost' ? 'text-amber-300/90' : 'text-emerald-400/90'
 
   function toggleSort(key: SortKey) {
-    setSort((prev) => {
-      if (prev.key === key) {
-        return { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-      }
-      return { key, dir: key === 'name' ? 'asc' : 'desc' }
-    })
+    onSortChange(toggleCashflowTableSort(sort, key))
   }
 
   function sortMark(key: SortKey) {

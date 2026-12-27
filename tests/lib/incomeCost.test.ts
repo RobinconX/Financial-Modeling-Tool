@@ -14,6 +14,7 @@ import {
   scenarioTotals,
   setAmountFromMonthly,
   setAmountFromYearly,
+  orderedLinesForBudgetTable,
   sortLines,
   yearlyFromMonthly,
 } from '../../src/lib/incomeCost'
@@ -263,6 +264,67 @@ describe('amountInMonth / buildMonthlySchedule', () => {
   })
 })
 
+describe('orderedLinesForBudgetTable', () => {
+  const sid = 's1'
+
+  it('orders recurring then one-time within each block', () => {
+    const lines: CashflowLine[] = [
+      line({
+        id: 'ot',
+        kind: 'income',
+        scenarioId: sid,
+        name: 'Bonus',
+        yearlyAmount: 50_000,
+        cadence: 'one-time',
+      }),
+      line({
+        id: 'r-low',
+        kind: 'income',
+        scenarioId: sid,
+        name: 'Side',
+        yearlyAmount: 10_000,
+        cadence: 'recurring',
+      }),
+      line({
+        id: 'r-high',
+        kind: 'income',
+        scenarioId: sid,
+        name: 'Salary',
+        yearlyAmount: 120_000,
+        cadence: 'recurring',
+      }),
+    ]
+    const ordered = orderedLinesForBudgetTable(lines, sid, 'income', {
+      key: 'yearly',
+      dir: 'desc',
+    })
+    expect(ordered.map((l) => l.id)).toEqual(['r-high', 'r-low', 'ot'])
+  })
+
+  it('uses name sort inside each cadence block', () => {
+    const lines: CashflowLine[] = [
+      line({
+        id: 'b',
+        kind: 'cost',
+        scenarioId: sid,
+        name: 'Zebra',
+        yearlyAmount: 100,
+        cadence: 'recurring',
+      }),
+      line({
+        id: 'a',
+        kind: 'cost',
+        scenarioId: sid,
+        name: 'Apple',
+        yearlyAmount: 500,
+        cadence: 'recurring',
+      }),
+    ]
+    const ordered = orderedLinesForBudgetTable(lines, sid, 'cost', { key: 'name', dir: 'asc' })
+    expect(ordered.map((l) => l.name)).toEqual(['Apple', 'Zebra'])
+  })
+})
+
 describe('sortLines', () => {
   const lines: CashflowLine[] = [
     line({ kind: 'cost', scenarioId: 's', name: 'Zebra', yearlyAmount: 100 }),
@@ -352,5 +414,85 @@ describe('buildScenarioSankeyData', () => {
     expect(intoPool).toBeCloseTo(100)
     expect(outOfPool).toBeCloseTo(100) // 40 cost + 60 leftover
     expect(data!.nodes.some((n) => n.kind === 'leftover')).toBe(true)
+  })
+
+  it('orders position nodes like Budget table sort (recurring then one-time)', () => {
+    const sid = 's1'
+    const lines = [
+      line({
+        id: 'i-ot',
+        kind: 'income',
+        scenarioId: sid,
+        name: 'Bonus',
+        yearlyAmount: 5_000,
+        cadence: 'one-time',
+      }),
+      line({
+        id: 'i-r2',
+        kind: 'income',
+        scenarioId: sid,
+        name: 'Side',
+        yearlyAmount: 10_000,
+        cadence: 'recurring',
+      }),
+      line({
+        id: 'i-r1',
+        kind: 'income',
+        scenarioId: sid,
+        name: 'Salary',
+        yearlyAmount: 100_000,
+        cadence: 'recurring',
+      }),
+      line({
+        id: 'c-ot',
+        kind: 'cost',
+        scenarioId: sid,
+        name: 'Trip',
+        yearlyAmount: 2_000,
+        cadence: 'one-time',
+      }),
+      line({
+        id: 'c-r1',
+        kind: 'cost',
+        scenarioId: sid,
+        name: 'Rent',
+        yearlyAmount: 30_000,
+        cadence: 'recurring',
+      }),
+      line({
+        id: 'c-r2',
+        kind: 'cost',
+        scenarioId: sid,
+        name: 'Food',
+        yearlyAmount: 12_000,
+        cadence: 'recurring',
+      }),
+      line({
+        id: 'c-zero',
+        kind: 'cost',
+        scenarioId: sid,
+        name: 'Empty',
+        yearlyAmount: 0,
+        cadence: 'recurring',
+      }),
+    ]
+    const data = buildScenarioSankeyData(lines, sid, {
+      incomeSort: { key: 'yearly', dir: 'desc' },
+      costSort: { key: 'name', dir: 'asc' },
+    })!
+    const incomeIds = data.nodes
+      .filter((n) => n.kind === 'income')
+      .map((n) => n.name.replace(/^in-/, ''))
+    const costIds = data.nodes
+      .filter((n) => n.kind === 'cost')
+      .map((n) => n.name.replace(/^out-/, ''))
+    expect(incomeIds).toEqual(['i-r1', 'i-r2', 'i-ot'])
+    expect(costIds).toEqual(['c-r2', 'c-r1', 'c-ot'])
+    expect(costIds).not.toContain('c-zero')
+    const costNames = data.nodes.filter((n) => n.kind === 'cost').map((n) => n.displayName)
+    expect(costNames[costNames.length - 1]).toContain('Trip')
+    const leftoverIdx = data.nodes.findIndex((n) => n.kind === 'leftover')
+    const lastCostIdx = data.nodes.map((n) => n.kind).lastIndexOf('cost')
+    expect(leftoverIdx).toBeGreaterThan(lastCostIdx)
   })
 })

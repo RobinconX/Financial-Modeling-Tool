@@ -357,7 +357,9 @@ One-time lines count in yearly totals only.
 
 ### Cash flow Sankey
 
-Shows yearly flows for this scenario: income nodes into **Total income**, out to cost lines and **Net** (surplus or **Unfunded** gap). Empty income with costs shows an **Unfunded** bridge.
+Shows yearly flows for this scenario: income nodes into **Total income**, out to cost lines and **Left over** (surplus or **Unfunded** gap). Empty income with costs shows an **Unfunded** bridge.
+
+Vertical stack order on **Income** (left) and **Costs** (right) matches each table’s current column sort — **Recurring** block first, then **One-time** — using the same persisted sort as that table (**Position**, **/mo**, or **/yr**). **Total income**, **Unfunded**, and **Left over** stay fixed; lines at **CHF 0** / year are omitted from the chart.
 
 ## How to interpret
 
