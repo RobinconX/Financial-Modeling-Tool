@@ -34,6 +34,7 @@ describe('teachings registry', () => {
       }),
     ])
     expect(g?.body).toContain('](ref:cagr-example)')
+    expect(g?.body).toContain('largest to smallest')
   })
 
   it('exposes ready Portfolio guides for page and workspace tabs', () => {

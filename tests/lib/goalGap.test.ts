@@ -9,7 +9,9 @@ import {
   pathSeries,
   remainingUpside,
   resolveGoalYear,
+  sortGoalGapChartTooltipPayload,
   sortGoalGapRows,
+  TARGET_CAGR_SERIES_KEY,
   statedEasyYears,
   targetPathValue,
   unionEasyYears,
@@ -265,5 +267,25 @@ describe('formatOverlayHistoryErrors', () => {
       AAPL: 'Network error',
     })
     expect(line).toBe('Price history unavailable — AAPL: Network error')
+  })
+})
+
+describe('sortGoalGapChartTooltipPayload', () => {
+  it('drops non-finite values and sorts descending', () => {
+    const sorted = sortGoalGapChartTooltipPayload([
+      { dataKey: 'a', name: 'A', value: 0.1 },
+      { dataKey: 'b', name: 'B', value: null },
+      { dataKey: TARGET_CAGR_SERIES_KEY, name: 'Target CAGR', value: 0.2 },
+      { dataKey: 'c', name: 'C', value: 0.2 },
+    ])
+    expect(sorted.map((p) => p.dataKey)).toEqual(['c', TARGET_CAGR_SERIES_KEY, 'a'])
+  })
+
+  it('breaks ties with localeCompare on name', () => {
+    const sorted = sortGoalGapChartTooltipPayload([
+      { dataKey: 'z', name: 'Zebra', value: 0.5 },
+      { dataKey: 'a', name: 'Alpha', value: 0.5 },
+    ])
+    expect(sorted.map((p) => p.name)).toEqual(['Alpha', 'Zebra'])
   })
 })
