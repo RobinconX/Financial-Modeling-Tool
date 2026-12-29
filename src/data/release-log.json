@@ -1,14 +1,13 @@
 [
   {
     "releasedAt": "2026-12-29",
-    "prodSha": "pending",
+    "prodSha": "aa2afa70865bc204e13c826ac8d832a11f107e4e",
     "headline": "History Actuals repair, Comparables tooltips, Budget opening cash",
     "notes": [
       "On History, gap and stale hints open Actuals on the period that needs your attention.",
       "On Comparables, CAGR and Upside chart tooltips sort highest to lowest, with color dots that match each line.",
       "On Budget Monthly, a year's opening cash carries from the previous year's December after-draws balance, with a fallback to Savings actuals."
-    ],
-    "pending": true
+    ]
   },
   {
     "releasedAt": "2026-12-27",
