@@ -4,8 +4,12 @@ import {
   tradesForComparablesTooltip,
   type ComparablesTradeMarker,
 } from '../../lib/comparablesTradeChart'
-import type { GoalPathMetric } from '../../lib/goalGap'
-import { TARGET_CAGR_SERIES_KEY } from '../../lib/goalGap'
+import {
+  sortGoalGapChartTooltipPayload,
+  TARGET_CAGR_LINE_COLOR,
+  TARGET_CAGR_SERIES_KEY,
+  type GoalPathMetric,
+} from '../../lib/goalGap'
 import {
   tradeMarkerActionColor,
   tradeMarkerActionLabel,
@@ -49,20 +53,27 @@ export function GoalGapChartTradeTooltip({
     <div className="rounded-xl border border-white/10 bg-[#121820] px-3 py-2 text-xs shadow-xl">
       <div className="mb-1.5 font-medium text-white/70">{dateLabel}</div>
       <div className="space-y-1">
-        {payload.map((p) => {
+        {sortGoalGapChartTooltipPayload(payload).map((p) => {
           const n =
             typeof p.value === 'number' ? p.value : Number(p.value ?? NaN)
-          if (!Number.isFinite(n)) return null
           const name = String(p.name ?? p.dataKey ?? '')
           const isTarget =
             p.dataKey === TARGET_CAGR_SERIES_KEY || name === targetSeriesName
           const seriesLabel = isTarget
             ? targetSeriesName
             : `${name} · ${valueLabel}`
+          const dotColor =
+            p.color ?? (isTarget ? TARGET_CAGR_LINE_COLOR : '#94a3b8')
           return (
             <div key={String(p.dataKey)} className="flex justify-between gap-4">
-              <span className="text-white/60">{seriesLabel}</span>
-              <span className="tabular-nums text-white/85">
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-white/60">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ background: dotColor }}
+                />
+                <span className="truncate">{seriesLabel}</span>
+              </span>
+              <span className="shrink-0 tabular-nums text-white/85">
                 {formatPercent(n)}
               </span>
             </div>

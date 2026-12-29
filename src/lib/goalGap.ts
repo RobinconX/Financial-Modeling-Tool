@@ -270,6 +270,29 @@ export type MergedUpsideRow = {
 /** Chart key for the shared target-CAGR overlay (not a scenario id). */
 export const TARGET_CAGR_SERIES_KEY = 'targetCagr'
 
+/** Stroke color for the target CAGR / target return overlay line. */
+export const TARGET_CAGR_LINE_COLOR = '#ef4444'
+
+/** Tooltip rows: finite values only, highest first; ties broken by label. */
+export function sortGoalGapChartTooltipPayload<
+  T extends { value?: unknown; name?: string; dataKey?: string | number },
+>(payload: readonly T[]): T[] {
+  return [...payload]
+    .filter((p) => {
+      const v = p.value
+      if (v == null || v === '') return false
+      const n = Number(v)
+      return Number.isFinite(n)
+    })
+    .sort((a, b) => {
+      const diff = Number(b.value) - Number(a.value)
+      if (diff !== 0) return diff
+      const la = String(a.name ?? a.dataKey ?? '')
+      const lb = String(b.name ?? b.dataKey ?? '')
+      return la.localeCompare(lb)
+    })
+}
+
 /**
  * Target path in the chart’s units: constant CAGR, or remaining upside
  * implied by that CAGR to year-end `goalYear`.

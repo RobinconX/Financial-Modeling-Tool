@@ -823,6 +823,8 @@ Names on the chart are the projections you already ticked on the comparables lis
 
 When price has already risen toward the goal, the required CAGR falls.
 
+Hover the line: tooltip rows sort **largest to smallest** at that date; each label has a dot in the same color as its series (including **Target CAGR** when set).
+
 ## Example
 
 Same goal: **$200** at year-end **2028**.
@@ -872,6 +874,8 @@ Optional **Target CAGR %** draws a horizontal reference line on the upside chart
 > **Higher upside** means more non-annualized room to the same finish line from that date.
 
 When price approaches the goal, upside → **0%**. This is **not** CAGR — use **CAGR %** for time-weighted required return.
+
+Hover the line: tooltip rows sort **largest to smallest** at that date; each label has a dot in the same color as its series (including **Target return** when **Target CAGR %** is set).
 
 ## Example
 
