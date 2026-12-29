@@ -453,6 +453,7 @@ export function IncomeCostView({
         <div data-guide-anchor="income-cost.monthly">
           <MonthlyBudgetView
             scenario={selected}
+            scenarios={scenarios}
             lines={lines}
             draws={draws}
             savingsAccounts={savingsAccounts}
