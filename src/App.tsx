@@ -729,6 +729,7 @@ export default function App() {
                 savingsAccounts={savingsAccounts}
                 portfolioActuals={portfolioActuals.actuals}
                 portfolioActualsMode={portfolioActualsMode}
+                onRepairActuals={openActualsRepair}
               />
             )}
 

@@ -18,14 +18,13 @@ import { GoalGapChartTradeTooltip } from './GoalGapChartTradeTooltip'
 import { formatPercent } from '../../lib/format'
 import {
   mergeUpsideSeries,
+  TARGET_CAGR_LINE_COLOR,
   TARGET_CAGR_SERIES_KEY,
   targetPathValue,
   type GoalPathMetric,
   type UpsidePoint,
 } from '../../lib/goalGap'
 import { useChartDateIndexZoomPan } from '../../hooks/useChartDateIndexZoomPan'
-
-const TARGET_CAGR_COLOR = '#ef4444'
 
 export type GoalGapChartSeries = {
   key: string
@@ -311,7 +310,7 @@ export function GoalGapChart({
                 type="monotone"
                 dataKey={TARGET_CAGR_SERIES_KEY}
                 name={targetSeriesName}
-                stroke={TARGET_CAGR_COLOR}
+                stroke={TARGET_CAGR_LINE_COLOR}
                 strokeWidth={2}
                 strokeDasharray="5 4"
                 dot={false}

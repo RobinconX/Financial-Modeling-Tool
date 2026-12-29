@@ -21,14 +21,12 @@ import {
   buildMonthlySchedule,
   drawsForScenario,
   normalizeAmounts12,
+  openingCashActualsRepairForMonthly,
+  openingCashForMonthlyScenario,
   scenarioTotals,
 } from '../../lib/incomeCost'
 import type { ActualsRepairTarget } from '../../lib/history'
-import {
-  formatOpeningCashHint,
-  openingCashActualsRepair,
-  openingCashFromSavings,
-} from '../../lib/savings'
+import { formatOpeningCashHint } from '../../lib/savings'
 import { formatMoney, parseMoney } from '../../lib/format'
 import { formatInputNumber } from '../common/MoneyInput'
 import { FullscreenChart } from '../common/FullscreenChart'
@@ -36,9 +34,10 @@ import { FeatureGuideButton } from '../guides/FeatureGuideButton'
 
 type Props = {
   scenario: CashflowScenario
+  scenarios: CashflowScenario[]
   lines: CashflowLine[]
   draws: WorkingBalanceDraw[]
-  /** Permanent Cash savings account feeds prior-year opening balance */
+  /** Savings Cash actuals anchor when no prior-year budget scenario exists */
   savingsAccounts: SavingsAccount[]
   onUpsertDraw: (draw: WorkingBalanceDraw) => void
   onRemoveDraw: (id: string) => void
@@ -475,6 +474,7 @@ function DrawsEditor({
 
 export function MonthlyBudgetView({
   scenario,
+  scenarios,
   lines,
   draws,
   savingsAccounts,
@@ -490,16 +490,24 @@ export function MonthlyBudgetView({
   )
   const priorYear = scenario.year - 1
   const openingCashMeta = useMemo(
-    () => openingCashFromSavings(savingsAccounts, scenario.year),
-    [savingsAccounts, scenario.year],
+    () =>
+      openingCashForMonthlyScenario(
+        scenarios,
+        lines,
+        draws,
+        savingsAccounts,
+        scenario.year,
+      ),
+    [scenarios, lines, draws, savingsAccounts, scenario.year],
   )
   const openingCash = openingCashMeta.balance
   const openingCashHint = openingCashMeta.hint
     ? formatOpeningCashHint(openingCashMeta.hint)
     : undefined
+  const openingCashSourceHint = openingCashMeta.sourceHint
   const openingCashRepair = useMemo(
-    () => openingCashActualsRepair(savingsAccounts, scenario.year),
-    [savingsAccounts, scenario.year],
+    () => openingCashActualsRepairForMonthly(scenarios, savingsAccounts, scenario.year),
+    [scenarios, savingsAccounts, scenario.year],
   )
   const schedule = useMemo(
     () => buildMonthlySchedule(lines, scenario.id, draws, openingCash),
@@ -534,6 +542,7 @@ export function MonthlyBudgetView({
             value={formatMoney(openingCash, INCOME_COST_CURRENCY)}
             accent="text-sky-300/90"
             hint={openingCashHint}
+            sourceHint={openingCashSourceHint}
             hintRepair={
               openingCashRepair && openingCashHint && onRepairActuals
                 ? { repair: openingCashRepair, onClick: onRepairActuals }
@@ -699,12 +708,14 @@ function Meta({
   value,
   accent,
   hint,
+  sourceHint,
   hintRepair,
 }: {
   label: string
   value: string
   accent?: string
   hint?: string
+  sourceHint?: string
   hintRepair?: {
     repair: ActualsRepairTarget
     onClick: (repair: ActualsRepairTarget) => void
@@ -732,6 +743,10 @@ function Meta({
             {hint}
           </p>
         )
+      ) : sourceHint ? (
+        <p className="mt-0.5 text-[10px] leading-snug text-white/35" role="status">
+          {sourceHint}
+        </p>
       ) : null}
     </div>
   )

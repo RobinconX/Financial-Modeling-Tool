@@ -394,8 +394,9 @@ Pin annual bills, bonuses, and one-offs to the months they actually hit. A flat 
 
 ### The cash path
 
-- **Opening cash (Dec prior year)** — permanent Cash savings year-end from Savings → Actuals
-- Missing **December** on **Cash** shows an amber hint under the opening figure (0 or latest fallback before year-end); click the hint to jump to that month in **Savings → Actuals**
+- **Opening cash (Dec prior year)** — when a **Budget** scenario exists for the prior calendar year, that year’s **After draws (Dec)** carries forward (and chains across years). Otherwise permanent **Cash** year-end from **Savings → Actuals**
+- A muted line under opening cash shows the source (**From … budget (after draws)** or **From Savings actuals**)
+- Missing **December** on **Cash** (actuals-only years) shows an amber hint (0 or latest fallback before year-end); click the hint to jump to that month in **Savings → Actuals**
 - **Inflow / Outflow / Net** — budget lines in that month
 - **Balance** — cumulative working balance from opening + nets (budget only)
 - **Draws** — optional CHF you plan to take from working balance in specific months
@@ -449,7 +450,7 @@ Savings holds **CHF** end-of-month balances per account. Three sub-tabs split **
 ### Sub-tabs
 
 - **Inputs** — current balance, contributions, rate, and until-years per account
-- **Actuals** — year-end and monthly recorded balances (feeds **History** and Budget **Monthly** opening cash)
+- **Actuals** — year-end and monthly recorded balances (feeds **History** and Budget **Monthly** opening cash when no prior-year budget scenario exists)
 - **Projection** — year-end past columns plus the compounded forward path and stacked chart
 
 > Compounding is **always yearly** and applies only **December → January** on the prior balance.
@@ -516,7 +517,7 @@ The table total is a snapshot at **Now**. Changing inputs reshapes **Projection*
 
 Below the yearly grid, enter end-of-month balances per account. These feed **History** when savings series are included.
 
-> Permanent **Cash** year-end **December** is **Opening cash** on Budget → **Monthly** (prior calendar year).
+> Permanent **Cash** year-end **December** is **Opening cash** on Budget → **Monthly** when no **Budget** scenario exists for the prior calendar year (otherwise the prior year’s **After draws (Dec)** carries forward).
 
 ## How to interpret
 
@@ -823,6 +824,8 @@ Names on the chart are the projections you already ticked on the comparables lis
 
 When price has already risen toward the goal, the required CAGR falls.
 
+Hover the line: tooltip rows sort **largest to smallest** at that date; each label has a dot in the same color as its series (including **Target CAGR** when set).
+
 ## Example
 
 Same goal: **$200** at year-end **2028**.
@@ -872,6 +875,8 @@ Optional **Target CAGR %** draws a horizontal reference line on the upside chart
 > **Higher upside** means more non-annualized room to the same finish line from that date.
 
 When price approaches the goal, upside → **0%**. This is **not** CAGR — use **CAGR %** for time-weighted required return.
+
+Hover the line: tooltip rows sort **largest to smallest** at that date; each label has a dot in the same color as its series (including **Target return** when **Target CAGR %** is set).
 
 ## Example
 
