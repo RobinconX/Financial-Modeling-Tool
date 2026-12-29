@@ -5,8 +5,14 @@ import type {
   CashflowScenario,
   IncomeCostState,
   MoneyEditField,
+  SavingsAccount,
   WorkingBalanceDraw,
 } from '../types'
+import {
+  type OpeningCashHint,
+  openingCashActualsRepair,
+  openingCashFromSavings,
+} from './savings'
 
 export const INCOME_COST_CURRENCY = 'CHF' as const
 export const DEFAULT_SCENARIO_NAME = 'Base'
@@ -241,7 +247,7 @@ export function drawAmountInMonth(draw: WorkingBalanceDraw, month: number): numb
 
 /**
  * Jan–Dec inflows/outflows from budget lines, plus optional informative draws.
- * `openingBalance` is typically permanent Cash savings year-end of prior year.
+ * `openingBalance` is prior-year Dec after draws (budget chain) or Savings Cash year-end.
  * `balance` ignores draws; `balanceAfterDraws` subtracts them.
  */
 export function buildMonthlySchedule(
@@ -285,6 +291,95 @@ export function buildMonthlySchedule(
     })
   }
   return points
+}
+
+/** Budget Monthly opening seed: positive finite CHF only (matches `buildMonthlySchedule`). */
+export function normalizeMonthlyOpeningBalance(openingBalance: number): number {
+  return Number.isFinite(openingBalance) && openingBalance > 0 ? openingBalance : 0
+}
+
+/** Single budget scenario for a calendar year; lowest `sortOrder` wins ties. */
+export function scenarioForCalendarYear(
+  scenarios: CashflowScenario[],
+  year: number,
+): CashflowScenario | null {
+  const y = Math.floor(year)
+  if (!Number.isFinite(y)) return null
+  const matches = scenarios.filter((s) => Math.floor(s.year) === y)
+  if (matches.length === 0) return null
+  return [...matches].sort(
+    (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+  )[0]!
+}
+
+export function yearEndAfterDrawsForScenario(
+  lines: CashflowLine[],
+  draws: WorkingBalanceDraw[],
+  scenarioId: string,
+  openingBalance: number,
+): number {
+  const sched = buildMonthlySchedule(lines, scenarioId, draws, openingBalance)
+  return sched[11]?.balanceAfterDraws ?? 0
+}
+
+export type OpeningCashForMonthly = {
+  balance: number
+  hint: OpeningCashHint | null
+  /** Muted subtitle when opening is resolved (budget chain or savings). */
+  sourceHint?: string
+}
+
+/**
+ * Opening cash for Budget → Monthly: prior calendar year's Dec **after draws**
+ * when a budget scenario exists for that year (recursive chain); else Savings
+ * Cash year-end actuals for the year before `scenarioYear`.
+ */
+export function openingCashForMonthlyScenario(
+  scenarios: CashflowScenario[],
+  lines: CashflowLine[],
+  draws: WorkingBalanceDraw[],
+  savingsAccounts: SavingsAccount[],
+  scenarioYear: number,
+): OpeningCashForMonthly {
+  const priorYear = Math.floor(scenarioYear) - 1
+  const priorScenario = scenarioForCalendarYear(scenarios, priorYear)
+  if (priorScenario) {
+    const inner = openingCashForMonthlyScenario(
+      scenarios,
+      lines,
+      draws,
+      savingsAccounts,
+      priorScenario.year,
+    )
+    const afterDraws = yearEndAfterDrawsForScenario(
+      lines,
+      draws,
+      priorScenario.id,
+      inner.balance,
+    )
+    return {
+      balance: normalizeMonthlyOpeningBalance(afterDraws),
+      hint: null,
+      sourceHint: `From ${priorYear} budget (after draws)`,
+    }
+  }
+  const savings = openingCashFromSavings(savingsAccounts, scenarioYear)
+  return {
+    balance: savings.balance,
+    hint: savings.hint,
+    sourceHint: savings.hint ? undefined : 'From Savings actuals',
+  }
+}
+
+/** Savings repair link only when opening falls back to actuals (no prior-year budget). */
+export function openingCashActualsRepairForMonthly(
+  scenarios: CashflowScenario[],
+  savingsAccounts: SavingsAccount[],
+  scenarioYear: number,
+) {
+  const priorYear = Math.floor(scenarioYear) - 1
+  if (scenarioForCalendarYear(scenarios, priorYear)) return null
+  return openingCashActualsRepair(savingsAccounts, scenarioYear)
 }
 
 export function emptyIncomeCostState(): IncomeCostState {

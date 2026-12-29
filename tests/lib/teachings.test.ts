@@ -171,6 +171,7 @@ describe('teachings registry', () => {
     expect(g?.references).toBeUndefined()
     expect(g?.body.toLowerCase()).toContain('working')
     expect(g?.body.toLowerCase()).toContain('draw')
+    expect(g?.body.toLowerCase()).toContain('after draws')
   })
 
   it('exposes ready Savings guides for page and sub-tabs', () => {

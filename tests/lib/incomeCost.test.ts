@@ -4,6 +4,8 @@ import {
   buildMonthlySchedule,
   buildScenarioSankeyData,
   copyScenarioAsNew,
+  openingCashForMonthlyScenario,
+  scenarioForCalendarYear,
   DEFAULT_CASHFLOW_TABLE_SORT,
   formatPaymentScheduleSummary,
   isStaleIncomeCostScenarioId,
@@ -18,7 +20,12 @@ import {
   sortLines,
   yearlyFromMonthly,
 } from '../../src/lib/incomeCost'
-import type { CashflowLine, CashflowScenario } from '../../src/types'
+import type {
+  CashflowLine,
+  CashflowScenario,
+  SavingsAccount,
+  WorkingBalanceDraw,
+} from '../../src/types'
 
 function line(
   partial: Partial<CashflowLine> & Pick<CashflowLine, 'kind' | 'scenarioId'>,
@@ -261,6 +268,104 @@ describe('amountInMonth / buildMonthlySchedule', () => {
     expect(sched[0]!.balance).toBeCloseTo(6_000, 6)
     expect(sched[0]!.balanceAfterDraws).toBeCloseTo(6_000, 6)
     expect(sched[11]!.balance).toBeCloseTo(17_000, 6)
+  })
+})
+
+describe('openingCashForMonthlyScenario', () => {
+  function cashAcc(actuals: Record<string, number>): SavingsAccount {
+    return {
+      id: 'savings-cash',
+      name: 'Cash',
+      sortOrder: 0,
+      role: 'cash',
+      actuals,
+      contribution: 0,
+      cadence: 'monthly',
+      annualRatePercent: 0,
+      compoundUntilYear: null,
+      contributeUntilYear: null,
+    }
+  }
+
+  function scen(
+    id: string,
+    year: number,
+    sortOrder: number,
+    name = id,
+  ): CashflowScenario {
+    return { id, name, year, sortOrder }
+  }
+
+  it('uses prior-year Dec after draws instead of Savings actuals', () => {
+    const s2026 = scen('y26', 2026, 0)
+    const s2027 = scen('y27', 2027, 1)
+    const salary = line({
+      kind: 'income',
+      scenarioId: s2026.id,
+      yearlyAmount: 12_000,
+      cadence: 'recurring',
+    })
+    const draws: WorkingBalanceDraw[] = [
+      {
+        id: 'd1',
+        scenarioId: s2026.id,
+        name: 'Trip',
+        sortOrder: 0,
+        amounts: [0, 0, 0, 0, 0, 0, 4_000, 0, 0, 0, 0, 0],
+      },
+    ]
+    const savings = [cashAcc({ '2025-12': 15_500 })]
+    const open2026 = openingCashForMonthlyScenario(
+      [s2026, s2027],
+      [salary],
+      draws,
+      savings,
+      2026,
+    )
+    expect(open2026.sourceHint).toBe('From Savings actuals')
+    expect(open2026.balance).toBe(15_500)
+
+    const open2027 = openingCashForMonthlyScenario(
+      [s2026, s2027],
+      [salary],
+      draws,
+      savings,
+      2027,
+    )
+    // 15_500 + 12_000 net − 4_000 draw
+    expect(open2027.balance).toBe(23_500)
+    expect(open2027.sourceHint).toBe('From 2026 budget (after draws)')
+    expect(open2027.hint).toBeNull()
+  })
+
+  it('chains across multiple budget years', () => {
+    const s2025 = scen('y25', 2025, 0)
+    const s2026 = scen('y26', 2026, 1)
+    const s2027 = scen('y27', 2027, 2)
+    const line26 = line({
+      id: 'inc26',
+      kind: 'income',
+      scenarioId: s2026.id,
+      yearlyAmount: 6_000,
+      cadence: 'recurring',
+    })
+    const savings = [cashAcc({ '2024-12': 1_000 })]
+    const open2027 = openingCashForMonthlyScenario(
+      [s2025, s2026, s2027],
+      [line26],
+      [],
+      savings,
+      2027,
+    )
+    // 2026 opens from savings 1k (no 2025 scenario lines) + 6k net
+    expect(open2027.balance).toBe(7_000)
+    expect(open2027.sourceHint).toBe('From 2026 budget (after draws)')
+  })
+
+  it('scenarioForCalendarYear picks lowest sortOrder', () => {
+    const a = scen('a', 2026, 2, 'B')
+    const b = scen('b', 2026, 0, 'A')
+    expect(scenarioForCalendarYear([a, b], 2026)?.id).toBe('b')
   })
 })
 
