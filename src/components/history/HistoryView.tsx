@@ -8,10 +8,14 @@ import {
   buildHistoryTable,
   collectHistorySeries,
   formatCompletenessHint,
+  historyAttentionPeriodKey,
   historySnapshot,
+  repairTargetForHistorySeries,
   seriesCompleteness,
+  type ActualsRepairTarget,
   type HistoryCompleteness,
   type HistoryResolution,
+  type HistorySeries,
 } from '../../lib/history'
 import { clearHistoryFocus, readHistoryFocus } from '../../lib/historyFocus'
 import { parsePeriodKey } from '../../lib/savings'
@@ -35,6 +39,7 @@ type Props = {
   savingsAccounts: SavingsAccount[]
   portfolioActuals?: PortfolioActualsState | null
   portfolioActualsMode?: PortfolioActualsMode
+  onRepairActuals?: (repair: ActualsRepairTarget) => void
 }
 
 function readJsonIds(): string[] | null {
@@ -82,6 +87,7 @@ export function HistoryView({
   savingsAccounts,
   portfolioActuals = null,
   portfolioActualsMode = 'shared',
+  onRepairActuals,
 }: Props) {
   const [usdToChf, setUsdToChf] = useState<number | null>(null)
   const [fxError, setFxError] = useState<string | null>(null)
@@ -440,6 +446,9 @@ export function HistoryView({
             included={includedIds}
             completeness={completeness}
             focusSeriesId={focusSeriesId}
+            rangeFrom={rangeFrom}
+            rangeTo={rangeTo}
+            onRepairActuals={onRepairActuals}
             onToggle={toggleSeries}
           />
         ) : null}
@@ -450,6 +459,9 @@ export function HistoryView({
             included={includedIds}
             completeness={completeness}
             focusSeriesId={focusSeriesId}
+            rangeFrom={rangeFrom}
+            rangeTo={rangeTo}
+            onRepairActuals={onRepairActuals}
             onToggle={toggleSeries}
           />
         ) : null}
@@ -580,15 +592,22 @@ function Group({
   included,
   completeness,
   focusSeriesId,
+  rangeFrom,
+  rangeTo,
+  onRepairActuals,
   onToggle,
 }: {
   label: string
-  series: { id: string; name: string; color: string; inChf: boolean }[]
+  series: HistorySeries[]
   included: Set<string>
   completeness: Map<string, HistoryCompleteness>
   focusSeriesId: string | null
+  rangeFrom: number
+  rangeTo: number
+  onRepairActuals?: (repair: ActualsRepairTarget) => void
   onToggle: (id: string) => void
 }) {
+  const asOf = new Date()
   return (
     <div className="mb-2">
       <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-white/35">
@@ -598,6 +617,16 @@ function Group({
         {series.map((s) => {
           const hint = formatCompletenessHint(completeness.get(s.id))
           const pulsing = focusSeriesId === s.id
+          const periodKey =
+            hint != null
+              ? historyAttentionPeriodKey(s, asOf, rangeFrom, rangeTo)
+              : null
+          const repair =
+            periodKey != null ? repairTargetForHistorySeries(s, periodKey) : null
+          const hintRepair =
+            hint && repair && onRepairActuals
+              ? { repair, onClick: onRepairActuals, periodKey }
+              : null
           return (
           <label
             key={s.id}
@@ -605,7 +634,7 @@ function Group({
             className={`flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-xs text-white/80 transition ${
               pulsing ? 'ring-1 ring-amber-400/70 bg-amber-500/10' : ''
             }`}
-            title={hint ?? undefined}
+            title={hint && !hintRepair ? hint : undefined}
           >
             <input
               type="checkbox"
@@ -616,7 +645,24 @@ function Group({
             <span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />
             {s.name}
             {!s.inChf ? <span className="text-[10px] text-amber-300/80">USD</span> : null}
-            {hint ? <span className="text-[10px] text-amber-300/75">{hint}</span> : null}
+            {hint ? (
+              hintRepair ? (
+                <button
+                  type="button"
+                  className="text-[10px] text-amber-300/75 transition hover:text-amber-200/90"
+                  title={`Open Actuals · ${hintRepair.periodKey}`}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    hintRepair.onClick(hintRepair.repair)
+                  }}
+                >
+                  {hint}
+                </button>
+              ) : (
+                <span className="text-[10px] text-amber-300/75">{hint}</span>
+              )
+            ) : null}
           </label>
           )
         })}
