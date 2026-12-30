@@ -1,5 +1,15 @@
 [
   {
+    "releasedAt": "2026-12-30",
+    "prodSha": "pending",
+    "headline": "Feature guides link to the Financial Clarity book",
+    "notes": [
+      "Twenty-eight in-app guides open the matching chapter in the companion e-book.",
+      "The Guide index includes a Read the book link to Opening."
+    ],
+    "pending": true
+  },
+  {
     "releasedAt": "2026-12-29",
     "prodSha": "aa2afa70865bc204e13c826ac8d832a11f107e4e",
     "headline": "History Actuals repair, Comparables tooltips, Budget opening cash",
