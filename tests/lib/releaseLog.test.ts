@@ -10,8 +10,9 @@ describe('releaseLog', () => {
   it('lists merged-PR history newest-first', () => {
     const entries = listReleaseLogEntries()
     expect(entries.length).toBe(43)
-    expect(entries[0]?.pending).toBe(true)
+    expect(entries[0]?.pending).toBeUndefined()
     expect(entries[0]?.headline).toMatch(/Financial Clarity|feature guides.*book/i)
+    expect(entries[0]?.prodSha).toBe('1891a1d1e7c252d4bf2ec6a6d59aef809a441493')
     expect(entries[1]?.pending).toBeUndefined()
     expect(entries[1]?.headline).toMatch(
       /History Actuals|Comparables tooltips|Budget opening cash/i,
