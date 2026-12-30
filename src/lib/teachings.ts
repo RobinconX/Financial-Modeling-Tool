@@ -1,4 +1,5 @@
 import type { AppTab } from '../types'
+import { type BookChapterId, GUIDE_BOOK_CHAPTERS } from './financialClarityBook'
 
 export type FeatureGuideId = string
 
@@ -31,8 +32,8 @@ export type FeatureGuide = {
   body: string
   /** Optional figures / media; selective — only when a guide needs them. */
   references?: GuideReference[]
-  /** Optional deeper-reading link; omitted until a hosted chapter exists. */
-  bookUrl?: string
+  /** Optional Financial Clarity e-book chapters (1–3 anchors). */
+  bookChapters?: BookChapterId[]
   status: 'ready' | 'draft'
   location: GuideLocation
   /** null = top-level under its tab group */
@@ -1797,6 +1798,11 @@ After a prod deploy, open **Release log** — the first entry headline matches w
     parentId: null,
     order: 2,
   },
+}
+
+for (const [guideId, chapters] of Object.entries(GUIDE_BOOK_CHAPTERS)) {
+  const guide = GUIDES[guideId]
+  if (guide) guide.bookChapters = chapters
 }
 
 /** Matches App sidebar top-to-bottom (Life → Investing → System). */

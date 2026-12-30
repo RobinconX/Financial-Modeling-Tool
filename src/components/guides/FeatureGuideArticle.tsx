@@ -1,3 +1,4 @@
+import { resolveBookChapterLinks } from '../../lib/financialClarityBook'
 import {
   getGuide,
   getGuideAncestors,
@@ -43,6 +44,10 @@ export function FeatureGuideArticle({ id }: Props) {
   if (!guide) return null
 
   const isReady = guide.status === 'ready'
+  const bookLinks =
+    isReady && guide.bookChapters?.length
+      ? resolveBookChapterLinks(guide.bookChapters)
+      : []
   const ancestors = getGuideAncestors(id)
   const children = listChildGuides(id)
 
@@ -110,16 +115,25 @@ export function FeatureGuideArticle({ id }: Props) {
         ) : null}
       </div>
 
-      {isReady && guide.bookUrl ? (
+      {bookLinks.length > 0 ? (
         <div className="shrink-0 border-t border-white/10 px-4 py-3">
-          <a
-            href={guide.bookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-medium text-sky-300/90 transition hover:text-sky-200"
-          >
-            Deeper reading
-          </a>
+          <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+            Financial Clarity
+          </h3>
+          <ul className="space-y-1.5">
+            {bookLinks.map((link) => (
+              <li key={link.id}>
+                <a
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-medium text-sky-300/90 transition hover:text-sky-200"
+                >
+                  {link.title}
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
     </div>
