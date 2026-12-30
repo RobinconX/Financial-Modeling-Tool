@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GUIDE_BOOK_CHAPTERS } from '../../src/lib/financialClarityBook'
 import {
   getGuide,
   getGuideAncestors,
@@ -19,7 +20,7 @@ describe('teachings registry', () => {
   it('exposes a ready CAGR guide with a selective figure reference', () => {
     const g = getGuide('comparables.cagrChart')
     expect(g?.status).toBe('ready')
-    expect(g?.bookUrl).toBeUndefined()
+    expect(g?.bookChapters).toEqual(['8-4', '8-3'])
     expect(g?.location).toEqual({
       tab: 'projections',
       view: 'comps',
@@ -418,6 +419,31 @@ describe('teachings registry', () => {
       'settings.portfolioActuals',
       'settings.portfolioComparablesTrades',
     ])
+  })
+
+  it('wires Financial Clarity chapters on pedagogical guides only', () => {
+    const skipped = new Set([
+      'settings',
+      'settings.portfolio',
+      'settings.portfolioCash',
+      'settings.portfolioPositions',
+      'settings.portfolioActuals',
+      'settings.portfolioComparablesTrades',
+      'settings.feedback',
+      'system.releaseLog',
+      'portfolio.performance.activity',
+    ])
+    for (const [id, expected] of Object.entries(GUIDE_BOOK_CHAPTERS)) {
+      expect(getGuide(id)?.bookChapters, id).toEqual(expected)
+    }
+    for (const guide of listGuides()) {
+      if (skipped.has(guide.id)) {
+        expect(guide.bookChapters, guide.id).toBeUndefined()
+      } else if (guide.id in GUIDE_BOOK_CHAPTERS) {
+        expect(guide.bookChapters, guide.id).toBeDefined()
+      }
+    }
+    expect(listGuides().filter((g) => g.bookChapters?.length).length).toBe(28)
   })
 
   it('treats unknown ids as not ready', () => {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { bookChapterUrl } from '../../lib/financialClarityBook'
 import {
   listGuideSidebarTree,
   type FeatureGuide,
@@ -148,6 +149,19 @@ export function FeatureGuideIndex() {
 
   return (
     <div className="space-y-5">
+      <div className="mx-2 mb-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3">
+        <a
+          href={bookChapterUrl('0-2')}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[13px] font-semibold text-sky-300/90 transition hover:text-sky-200"
+        >
+          Read the book
+        </a>
+        <p className="mt-1 text-[11px] leading-relaxed text-white/45">
+          Financial Clarity — the companion e-book behind these guides.
+        </p>
+      </div>
       {sections.map((section) => {
         const sectionOpen = isOpen(`section:${section.id}`)
         return (
