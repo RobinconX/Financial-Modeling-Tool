@@ -2,7 +2,11 @@ import HCaptcha from '@hcaptcha/react-hcaptcha'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { AppTab } from '../../types'
 import { buildFeedbackContext } from '../../lib/feedbackContext'
-import { isFeedbackFormConfigured, submitFeedbackReport } from '../../lib/feedbackSubmit'
+import {
+  isFeedbackFormConfigured,
+  isValidNotifyEmail,
+  submitFeedbackReport,
+} from '../../lib/feedbackSubmit'
 import type { FeedbackType } from '../../lib/feedbackContext'
 import {
   formatCooldownWait,
@@ -36,6 +40,8 @@ export function FeedbackDialog({ tab, onClose }: Props) {
   const titleId = useId()
   const [type, setType] = useState<FeedbackType>('bug')
   const [description, setDescription] = useState('')
+  const [notifyEmail, setNotifyEmail] = useState('')
+  const [ticketId, setTicketId] = useState<string | null>(null)
   const [honeypot, setHoneypot] = useState('')
   const [phase, setPhase] = useState<Phase>('form')
   const [busy, setBusy] = useState(false)
@@ -76,10 +82,17 @@ export function FeedbackDialog({ tab, onClose }: Props) {
       return
     }
 
+    if (!isValidNotifyEmail(notifyEmail)) {
+      setErrorMessage('Please enter a valid email address, or leave it blank.')
+      setPhase('error')
+      return
+    }
+
     setBusy(true)
     const result = await submitFeedbackReport({
       type,
       description,
+      notifyEmail,
       context,
       honeypot,
       hCaptchaResponse: captchaToken ?? '',
@@ -89,6 +102,7 @@ export function FeedbackDialog({ tab, onClose }: Props) {
     if (result.ok) {
       recordFeedbackSent()
       setRateStatus(readFeedbackRateStatus())
+      setTicketId(result.ticketId)
       setPhase('success')
       return
     }
@@ -122,8 +136,9 @@ export function FeedbackDialog({ tab, onClose }: Props) {
               {phase === 'success' ? 'Thanks — we got it' : 'Send feedback'}
             </h3>
             <p className="mt-0.5 text-xs leading-relaxed text-white/50">
-              Only your message, type, app version, current page, and browser type are sent. We do not
-              collect your IP and we do not send your name, email, or account data.
+              Your message, type, app version, current page, and browser type are always sent. Email is
+              sent only if you enter it below, and used only to notify you about this ticket. We do not
+              collect your IP and we do not send your name or account data.
             </p>
           </div>
           <FeatureGuideButton id="settings.feedback" stayOnTab />
@@ -132,7 +147,10 @@ export function FeedbackDialog({ tab, onClose }: Props) {
         {phase === 'success' ? (
           <div className="space-y-4 py-2">
             <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100/90">
-              Thank you — your {feedbackSentLabel(type)} is in. We will take it from here.
+              <p>Thank you — your {feedbackSentLabel(type)} is in. We will take it from here.</p>
+              {ticketId ? (
+                <p className="mt-2 font-medium text-emerald-50/95">Ticket #{ticketId}</p>
+              ) : null}
             </div>
             <div className="flex justify-end">
               <button type="button" className="btn-primary !py-1.5 !text-xs" onClick={onClose}>
@@ -219,6 +237,22 @@ export function FeedbackDialog({ tab, onClose }: Props) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder={feedbackPlaceholder(type)}
+              />
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-white/70">
+                Email <span className="font-normal text-white/45">(optional)</span> — get notified when
+                this is resolved
+              </span>
+              <input
+                type="email"
+                className="input w-full text-sm"
+                maxLength={320}
+                value={notifyEmail}
+                autoComplete="email"
+                onChange={(e) => setNotifyEmail(e.target.value)}
+                placeholder="you@example.com"
               />
             </label>
 
