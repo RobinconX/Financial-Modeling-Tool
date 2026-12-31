@@ -1,13 +1,12 @@
 [
   {
     "releasedAt": "2026-12-31",
-    "prodSha": "pending",
+    "prodSha": "7ff1ccdb0dff7c2678935f6f8437b249284fdd9a",
     "headline": "Feedback: optional notify email and ticket numbers",
     "notes": [
       "Add an optional email when you send feedback to get notified when your ticket is resolved.",
       "Every submission shows an FMT- ticket id."
-    ],
-    "pending": true
+    ]
   },
   {
     "releasedAt": "2026-12-30",
