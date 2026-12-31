@@ -1,5 +1,15 @@
 [
   {
+    "releasedAt": "2026-12-31",
+    "prodSha": "pending",
+    "headline": "Feedback: optional notify email and ticket numbers",
+    "notes": [
+      "Add an optional email when you send feedback to get notified when your ticket is resolved.",
+      "Every submission shows an FMT- ticket id."
+    ],
+    "pending": true
+  },
+  {
     "releasedAt": "2026-12-30",
     "prodSha": "1891a1d1e7c252d4bf2ec6a6d59aef809a441493",
     "headline": "Feature guides link to the Financial Clarity book",

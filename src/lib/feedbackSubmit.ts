@@ -16,22 +16,42 @@ export function isFeedbackFormConfigured(): boolean {
   return getFeedbackFormAccessKey() !== null
 }
 
+const NOTIFY_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export function isValidNotifyEmail(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed) return true
+  return NOTIFY_EMAIL_PATTERN.test(trimmed)
+}
+
+const TICKET_ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+
+export function generateFeedbackTicketId(randomBytes: Uint8Array = crypto.getRandomValues(new Uint8Array(6))): string {
+  let suffix = ''
+  for (let i = 0; i < 6; i++) {
+    suffix += TICKET_ID_CHARS[randomBytes[i]! % TICKET_ID_CHARS.length]!
+  }
+  return `FMT-${suffix}`
+}
+
 export type FeedbackSubmitResult =
-  | { ok: true }
+  | { ok: true; ticketId: string }
   | { ok: false; kind: 'not_configured' | 'network' | 'rejected'; message: string }
 
 export async function submitFeedbackReport(
   input: {
     type: FeedbackType
     description: string
+    notifyEmail?: string
     context: FeedbackContextPayload
     honeypot: string
     hCaptchaResponse: string
+    ticketId?: string
   },
   fetchFn: typeof fetch = fetch,
 ): Promise<FeedbackSubmitResult> {
   if (input.honeypot.trim()) {
-    return { ok: true }
+    return { ok: true, ticketId: input.ticketId ?? generateFeedbackTicketId() }
   }
 
   const accessKey = getFeedbackFormAccessKey()
@@ -53,23 +73,37 @@ export async function submitFeedbackReport(
     return { ok: false, kind: 'rejected', message: 'Please complete the captcha.' }
   }
 
+  const notifyRaw = input.notifyEmail ?? ''
+  const notifyEmail = notifyRaw.trim()
+  if (notifyEmail && !NOTIFY_EMAIL_PATTERN.test(notifyEmail)) {
+    return { ok: false, kind: 'rejected', message: 'Please enter a valid email address, or leave it blank.' }
+  }
+
+  const ticketId = input.ticketId ?? generateFeedbackTicketId()
   const contextBlock = formatFeedbackContextBlock(input.context)
-  const bodyMessage = `${description}\n\n---\nAutomatic context (not personal):\n${contextBlock}`
+  const bodyMessage = `Ticket: ${ticketId}\n\n${description}\n\n---\nAutomatic context (not personal):\n${contextBlock}`
+
+  const payload: Record<string, string> = {
+    access_key: accessKey,
+    subject: `${feedbackEmailSubject(input.type)} [${ticketId}]`,
+    from_name: 'FMT App',
+    type: input.type,
+    message: bodyMessage,
+    source: 'app',
+    ticket_id: ticketId,
+    botcheck: '',
+    'h-captcha-response': captcha,
+  }
+  if (notifyEmail) {
+    payload.notify_email = notifyEmail
+  }
 
   let res: Response
   try {
     res = await fetchFn('https://api.web3forms.com/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        access_key: accessKey,
-        subject: feedbackEmailSubject(input.type),
-        from_name: 'FMT App',
-        type: input.type,
-        message: bodyMessage,
-        botcheck: '',
-        'h-captcha-response': captcha,
-      }),
+      body: JSON.stringify(payload),
     })
   } catch {
     return {
@@ -99,5 +133,5 @@ export async function submitFeedbackReport(
     }
   }
 
-  return { ok: true }
+  return { ok: true, ticketId }
 }

@@ -1735,7 +1735,7 @@ You log buys often while screening comparables. Enable the default — tick **AA
     id: 'settings.feedback',
     title: 'Send feedback',
     summary:
-      'Anonymous bugs, ideas, and questions from the header. Only type, your words, and automatic app context — no name, email, or account data.',
+      'Anonymous bugs, ideas, and questions from the header. Type, your words, and automatic app context always go through; optional email only if you want a reply when the ticket is resolved.',
     body: `## How it works
 
 Open **Feedback** in the page header.
@@ -1744,11 +1744,14 @@ Open **Feedback** in the page header.
 
 - **Type** — **Bug**, **Idea**, or **Question**
 - **Description** — your words in the text box
+- **Email (optional)** — leave blank to stay anonymous; if you enter it, we use it only to notify you about this ticket
 - **Automatic context** — app version, build id, current page, browser type (read-only; not edited)
 
-### What we do not collect or send
+Each submission gets a **ticket id** (for example **FMT-ABC123**). The success screen shows **Ticket #…** so you can match a future notification.
 
-> No **name**, **email**, or **account data** from the app. We do **not** collect your IP address in the submission. Only the fields above go in the message relay (Web3Forms), not a mailto link.
+### Privacy
+
+> Feedback is **anonymous** when you leave **Email** blank. We do **not** send your **name** or **account data**. Email is included in the Web3Forms relay **only** if you typed it. We do **not** collect your IP in the submission.
 
 ### Spam checks
 
@@ -1761,7 +1764,7 @@ Submissions are handled by the maintainers; not every note becomes a backlog ite
 
 ## Example
 
-On **Portfolio**, open **Feedback**, choose **Question**, ask how **Contribution effectiveness** picks its start year, and send — the note includes **Portfolio** and your browser type automatically.
+On **Portfolio**, open **Feedback**, choose **Question**, ask how **Contribution effectiveness** picks its start year, and send — the note includes **Portfolio** and your browser type automatically. If you add an email, save the **Ticket #FMT-…** line for reference.
 `,
     status: 'ready',
     location: { tab: 'settings', anchor: 'settings.feedback' },
