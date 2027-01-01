@@ -9,26 +9,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { formatMoney } from '../../lib/format'
 import {
   buildChartRows,
+  colorForSavingsAccountIndex,
   type ChartResolution,
-  SAVINGS_CURRENCY,
 } from '../../lib/savings'
 import type { SavingsAccount } from '../../types'
-
-const COLORS = [
-  '#38bdf8',
-  '#a78bfa',
-  '#34d399',
-  '#fbbf24',
-  '#f472b6',
-  '#2dd4bf',
-  '#fb923c',
-  '#818cf8',
-  '#e879f9',
-  '#94a3b8',
-]
+import {
+  SavingsChartTooltip,
+  type SavingsChartTooltipPayloadItem,
+} from './SavingsChartTooltip'
 
 type Props = {
   accounts: SavingsAccount[]
@@ -53,6 +43,11 @@ export function SavingsChart({
   const nameById = useMemo(() => {
     const m = new Map<string, string>()
     for (const a of accounts) m.set(a.id, a.name.trim() || 'Account')
+    return m
+  }, [accounts])
+  const accountIndexById = useMemo(() => {
+    const m = new Map<string, number>()
+    accounts.forEach((a, i) => m.set(a.id, i))
     return m
   }, [accounts])
 
@@ -169,56 +164,15 @@ export function SavingsChart({
             />
             <Tooltip
               cursor={{ fill: 'rgba(255,255,255,0.04)' }}
-              content={({ active, payload, label }) => {
-                if (!active || !payload?.length) return null
-                const row = payload[0]?.payload as
-                  | { kind?: string; isNow?: boolean }
-                  | undefined
-                const kind = row?.kind
-                const isNow = row?.isNow === true
-                const total = payload.reduce((s, p) => s + (Number(p.value) || 0), 0)
-                return (
-                  <div className="rounded-xl border border-white/10 bg-[#121820] px-3 py-2 text-xs shadow-xl">
-                    <div className="flex items-center gap-2 font-semibold text-white">
-                      <span>{isNow ? 'Now' : String(label ?? '')}</span>
-                      {isNow ? (
-                        <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-300/90">
-                          Live
-                        </span>
-                      ) : kind === 'projected' ? (
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/50">
-                          Projected
-                        </span>
-                      ) : (
-                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400/80">
-                          Actual
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1.5 space-y-0.5">
-                      {payload.map((p) => {
-                        const dataKey = String(p.dataKey ?? '')
-                        return (
-                          <div key={dataKey} className="flex justify-between gap-4">
-                            <span className="text-white/55">
-                              {nameById.get(dataKey) ?? dataKey}
-                            </span>
-                            <span className="tabular-nums text-white/85">
-                              {formatMoney(Number(p.value) || 0, SAVINGS_CURRENCY)}
-                            </span>
-                          </div>
-                        )
-                      })}
-                    </div>
-                    <div className="mt-1.5 flex justify-between border-t border-white/10 pt-1.5 font-medium">
-                      <span className="text-white/50">Total</span>
-                      <span className="tabular-nums text-emerald-400/90">
-                        {formatMoney(total, SAVINGS_CURRENCY)}
-                      </span>
-                    </div>
-                  </div>
-                )
-              }}
+              content={({ active, label, payload }) => (
+                <SavingsChartTooltip
+                  active={active}
+                  label={label}
+                  payload={payload as readonly SavingsChartTooltipPayloadItem[] | undefined}
+                  nameById={nameById}
+                  accountIndexById={accountIndexById}
+                />
+              )}
             />
             {ids.map((id, i) => (
               <Bar
@@ -226,13 +180,13 @@ export function SavingsChart({
                 dataKey={id}
                 name={nameById.get(id) ?? id}
                 stackId="savings"
-                fill={COLORS[i % COLORS.length]}
+                fill={colorForSavingsAccountIndex(i)}
                 isAnimationActive={false}
               >
                 {rows.map((r) => (
                   <Cell
                     key={`${id}-${r.key}`}
-                    fill={COLORS[i % COLORS.length]}
+                    fill={colorForSavingsAccountIndex(i)}
                     fillOpacity={r.isNow ? 1 : r.kind === 'actual' ? 0.92 : 0.38}
                     stroke={r.isNow ? 'rgba(255,255,255,0.45)' : undefined}
                     strokeWidth={r.isNow ? 1.5 : 0}
@@ -248,7 +202,7 @@ export function SavingsChart({
           <span key={a.id} className="inline-flex items-center gap-1.5 text-[11px] text-white/50">
             <span
               className="h-2.5 w-2.5 rounded-sm"
-              style={{ background: COLORS[i % COLORS.length] }}
+              style={{ background: colorForSavingsAccountIndex(i) }}
             />
             {a.name.trim() || 'Account'}
           </span>
