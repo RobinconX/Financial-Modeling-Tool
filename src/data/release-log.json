@@ -3,9 +3,10 @@
     "releasedAt": "2027-01-01",
     "prodSha": null,
     "pending": true,
-    "headline": "Savings projection chart tooltip",
+    "headline": "Portfolio cash rollover, past-year toggle, Savings tooltip",
     "notes": [
-      "On Savings → Projection, the all-accounts chart tooltip sorts balances high to low with square swatches that match the legend."
+      "Portfolio stops double-counting prior-year planned deposits in the current year after rollover, and warns when duplicate % surplus rows share the same year and Budget scenario.",
+      "Past-year Portfolio detail adds a Total/Positions toggle; Savings Projection tooltips sort high to low with square swatches that match the legend."
     ]
   },
   {

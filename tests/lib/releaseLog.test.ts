@@ -11,7 +11,7 @@ describe('releaseLog', () => {
     const entries = listReleaseLogEntries()
     expect(entries.length).toBe(45)
     expect(entries[0]?.pending).toBe(true)
-    expect(entries[0]?.headline).toMatch(/Savings projection chart tooltip/i)
+    expect(entries[0]?.headline).toMatch(/Portfolio cash rollover|past-year|Savings tooltip/i)
     expect(entries[0]?.prodSha).toBeNull()
     expect(entries[1]?.pending).toBeUndefined()
     expect(entries[1]?.headline).toMatch(/Feedback.*notify|ticket/i)
