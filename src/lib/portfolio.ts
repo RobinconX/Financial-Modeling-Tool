@@ -119,11 +119,13 @@ export function depositContributionTowardCash(
     planned,
     Number.isFinite(d.alreadyDeposited) ? Math.max(0, d.alreadyDeposited!) : 0,
   )
-  // Past years: full planned contribution
+  // Prior deposit years on current/future columns: opening cash already reflects them.
+  if (d.year < currentYear && asOfYear >= currentYear) return 0
+  // Historical column (asOf before today’s year): full planned through that year-end.
   if (d.year < currentYear) return planned
-  // Current year: only what is still outstanding (already is in opening)
+  // Current year at today’s year-end column: only what is still outstanding (already in opening).
   if (d.year === currentYear) return Math.max(0, planned - already)
-  // Future year already reached asOfYear: full plan
+  // Future deposit year reached in asOfYear: full plan
   return planned
 }
 
@@ -769,6 +771,21 @@ export function resolveCurrentPrice(
 }
 
 /** Deposits list sorted (opening first). Does not create rows — normalize on load/save. */
+/** Same calendar year + Budget scenario on multiple surplus deposit rows (double-count risk). */
+export function duplicateSurplusDepositKeys(
+  portfolio: SavedPortfolio,
+): Array<{ year: number; surplusScenarioId: string }> {
+  const seen = new Set<string>()
+  const out: Array<{ year: number; surplusScenarioId: string }> = []
+  for (const d of getDeposits(portfolio)) {
+    if (d.isOpening || d.source !== 'surplus' || !d.surplusScenarioId) continue
+    const key = `${d.year}\0${d.surplusScenarioId}`
+    if (seen.has(key)) out.push({ year: d.year, surplusScenarioId: d.surplusScenarioId })
+    else seen.add(key)
+  }
+  return out
+}
+
 export function getDeposits(portfolio: SavedPortfolio): PortfolioDeposit[] {
   if (!Array.isArray(portfolio.deposits)) return []
   return [...portfolio.deposits].sort((a, b) => {
