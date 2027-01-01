@@ -1,8 +1,7 @@
 [
   {
     "releasedAt": "2027-01-01",
-    "prodSha": null,
-    "pending": true,
+    "prodSha": "53eda2294304081445c0baddc0559089bf9c6999",
     "headline": "Portfolio cash rollover, past-year toggle, Savings tooltip",
     "notes": [
       "Portfolio stops double-counting prior-year planned deposits in the current year after rollover, and warns when duplicate % surplus rows share the same year and Budget scenario.",

@@ -10,9 +10,9 @@ describe('releaseLog', () => {
   it('lists merged-PR history newest-first', () => {
     const entries = listReleaseLogEntries()
     expect(entries.length).toBe(45)
-    expect(entries[0]?.pending).toBe(true)
+    expect(entries[0]?.pending).toBeUndefined()
     expect(entries[0]?.headline).toMatch(/Portfolio cash rollover|past-year|Savings tooltip/i)
-    expect(entries[0]?.prodSha).toBeNull()
+    expect(entries[0]?.prodSha).toBe('53eda2294304081445c0baddc0559089bf9c6999')
     expect(entries[1]?.pending).toBeUndefined()
     expect(entries[1]?.headline).toMatch(/Feedback.*notify|ticket/i)
     expect(entries[1]?.prodSha).toBe('7ff1ccdb0dff7c2678935f6f8437b249284fdd9a')
