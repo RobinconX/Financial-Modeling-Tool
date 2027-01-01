@@ -1098,6 +1098,8 @@ Shared mode shows: **Same cash plan for every portfolio.**
 
 Columns show plan vs already deposited vs **Cash after** that year.
 
+> **Already deposited** on the current calendar year — portion of that row’s plan already inside **opening cash** (common for Budget surplus received early). The **Chart** / value table **Now** column uses opening only; the current year’s **Cash** column adds the **remainder** (planned minus already). After year rollover, older deposit rows stay for history but no longer add to today’s year columns — keep **opening cash** in sync instead.
+
 > Sale proceeds from **Positions** land in cash; buys spend cash in their action year.
 
 ## How to interpret
