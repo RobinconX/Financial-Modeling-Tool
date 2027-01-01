@@ -436,6 +436,11 @@ export function PortfolioChart({
     ? (data.find((d) => d.xKey === selectedXKey) ?? null)
     : null
 
+  const nowBreakdown = useMemo(
+    () => data.find((d) => d.isNow)?.breakdown ?? [],
+    [data],
+  )
+
   useEffect(() => {
     if (selectedXKey && !data.some((d) => d.xKey === selectedXKey)) setSelectedXKey(null)
   }, [data, selectedXKey])
@@ -573,6 +578,7 @@ export function PortfolioChart({
             portfolio={portfolio}
             lastStatedYear={grid.lastStatedYear}
             yearTotals={yearTotals}
+            nowBreakdown={nowBreakdown}
             onClose={() => setSelectedXKey(null)}
           />
         </div>

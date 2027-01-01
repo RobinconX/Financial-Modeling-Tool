@@ -997,6 +997,19 @@ Optional right-axis overlays:
 
 Past years use **Actuals → Portfolio value** (last month in each year). **Now** is the live book; future bars follow projections, deposits, and actions.
 
+Click a past year bar to open the detail panel below the chart.
+
+### Past year detail (Total / Positions)
+
+Recorded actuals are a **single year-end total** per year — the app does not store how value was split across holdings in that past year.
+
+- **Total** (default) — one portfolio sum; no per-position breakdown
+- **Positions** — pie and table use your **current (Now) positions** mix, **scaled** to that year’s recorded total
+
+> **Positions** on a past year is an estimate only — not a historical allocation. When today’s live book total differs from that year’s recorded total, the panel shows the gap before scaling.
+
+Your **Total** / **Positions** choice is remembered across reloads (same pattern as other chart toggles).
+
 ### Value by year
 
 Grid of year columns for holdings, **Cash**, and totals.
