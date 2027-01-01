@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   defaultRunwayConfig,
   defaultRunwayPeriod,
@@ -47,8 +47,17 @@ const lines: CashflowLine[] = [
   },
 ]
 
+/** Legacy runway migration stamps `startYear` with the current calendar year. */
+const LEGACY_MIGRATE_AS_OF = new Date('2026-06-15T12:00:00Z')
+
 describe('runway periods', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('migrates a legacy single-block config', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(LEGACY_MIGRATE_AS_OF)
     const cfg = normalizeRunwayConfig({
       incomeSource: 'scenario',
       incomeCostScenarioId: 'sc',
