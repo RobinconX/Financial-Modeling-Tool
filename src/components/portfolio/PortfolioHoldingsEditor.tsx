@@ -34,6 +34,7 @@ import {
   resolvePerpetualYearlyAmount,
   type DepositResolveContext,
   type PropagatePortfolioFields,
+  duplicateSurplusDepositKeys,
   withResolvedDepositAmounts,
 } from '../../lib/portfolio'
 import {
@@ -542,6 +543,7 @@ export function PortfolioHoldingsEditor({
     0,
   )
   const cashNow = cashForYear(bookPortfolio, currentYear)
+  const duplicateSurplusDeposits = duplicateSurplusDepositKeys({ ...portfolio, deposits })
   const depositThisYear = depositInYear(bookPortfolio, currentYear)
   const lastExplicitYear = lastExplicitDepositYear(
     { ...portfolio, deposits },
@@ -801,6 +803,13 @@ export function PortfolioHoldingsEditor({
         {propagateMsg && propagateMode === null && (
           <p className="text-[11px] text-emerald-400/90">{propagateMsg}</p>
         )}
+        {duplicateSurplusDeposits.length > 0 ? (
+          <p className="text-[11px] leading-snug text-amber-300/90">
+            Multiple <strong className="font-medium text-amber-100/95">% surplus</strong> rows share
+            the same year and Budget scenario — cash math may count that inflow twice. Remove or
+            merge duplicates.
+          </p>
+        ) : null}
         {propagateMode === 'cash' && renderPropagateDialog()}
 
         <div className="hidden grid-cols-[10rem_6.5rem_minmax(0,1fr)_auto_auto] gap-2 px-0.5 text-[10px] uppercase tracking-wider text-white/40 sm:grid">

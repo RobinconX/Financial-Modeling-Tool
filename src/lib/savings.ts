@@ -2,6 +2,25 @@ import type { SavingsAccount, SavingsCadence, SavingsState } from '../types'
 
 export const SAVINGS_CURRENCY = 'CHF' as const
 
+/** Stacked chart palette — same order as account list (legend and bars). */
+export const SAVINGS_CHART_COLORS = [
+  '#38bdf8',
+  '#a78bfa',
+  '#34d399',
+  '#fbbf24',
+  '#f472b6',
+  '#2dd4bf',
+  '#fb923c',
+  '#818cf8',
+  '#e879f9',
+  '#94a3b8',
+] as const
+
+export function colorForSavingsAccountIndex(index: number): string {
+  const palette = SAVINGS_CHART_COLORS
+  return palette[((index % palette.length) + palette.length) % palette.length]!
+}
+
 /** Dense future horizon in months for projection table (2 years). */
 export const DENSE_MONTHS = 24
 

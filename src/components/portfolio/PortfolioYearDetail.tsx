@@ -21,6 +21,12 @@ import {
   type PortfolioChartBreakdownRow,
   type PortfolioChartPoint,
 } from '../../lib/portfolio'
+import {
+  readPastYearDetailView,
+  scaleNowBreakdownToYearTotal,
+  writePastYearDetailView,
+  type PastYearDetailView,
+} from '../../lib/portfolioYearDetailPast'
 
 type Props = {
   point: PortfolioChartPoint
@@ -32,6 +38,8 @@ type Props = {
   lastStatedYear?: number
   /** Year-end totals in the active display currency (no Now). */
   yearTotals?: Map<number, number>
+  /** Live book breakdown (Now), for estimated splits on past actual years. */
+  nowBreakdown?: PortfolioChartBreakdownRow[]
   onClose: () => void
 }
 
@@ -106,29 +114,57 @@ export function PortfolioYearDetail({
   portfolio,
   lastStatedYear,
   yearTotals,
+  nowBreakdown = [],
   onClose,
 }: Props) {
+  const total = point.total
   const [valueDir, setValueDir] = useState<'asc' | 'desc'>('desc')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const rows = useMemo(
-    () =>
-      sortBreakdown(
-        (point.breakdown ?? []).filter((r) => r.value !== 0),
-        portfolio.holdings,
-        valueDir,
-      ),
-    [point.breakdown, portfolio.holdings, valueDir],
+  const [pastView, setPastView] = useState<PastYearDetailView>(readPastYearDetailView)
+
+  const pastPositionsAvailable = useMemo(
+    () => scaleNowBreakdownToYearTotal(nowBreakdown, total) != null,
+    [nowBreakdown, total],
   )
+
+  const scaledPast = useMemo(() => {
+    if (!point.isActual || pastView !== 'positions') return null
+    return scaleNowBreakdownToYearTotal(nowBreakdown, total)
+  }, [point.isActual, pastView, nowBreakdown, total])
+
+  const showPastViewToggle = point.isActual && pastPositionsAvailable
+
+  const breakdownForDisplay = useMemo(() => {
+    if (scaledPast) return scaledPast.rows
+    return (point.breakdown ?? []).filter((r) => r.value !== 0)
+  }, [scaledPast, point.breakdown])
+
+  const nowRowByKey = useMemo(() => {
+    const m = new Map<string, PortfolioChartBreakdownRow>()
+    for (const r of nowBreakdown) {
+      if (r.key !== 'actual') m.set(r.key, r)
+    }
+    return m
+  }, [nowBreakdown])
+
+  const rows = useMemo(
+    () => sortBreakdown(breakdownForDisplay, portfolio.holdings, valueDir),
+    [breakdownForDisplay, portfolio.holdings, valueDir],
+  )
+
+  function setPastViewPersisted(next: PastYearDetailView) {
+    setPastView(next)
+    writePastYearDetailView(next)
+  }
 
   useEffect(() => {
     setSelectedKey(null)
-  }, [point.xKey])
+  }, [point.xKey, pastView])
 
   function toggleKey(key: string) {
     setSelectedKey((cur) => (cur === key ? null : key))
   }
 
-  const total = point.total
   const currentYear = new Date().getFullYear()
   const year = point.year ?? currentYear
   const invested =
@@ -278,10 +314,69 @@ export function PortfolioYearDetail({
         </div>
       ) : null}
 
-      {point.isActual ? (
+      {showPastViewToggle ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex gap-1 border-b border-white/10"
+            role="group"
+            aria-label="Past year detail view"
+          >
+            <button
+              type="button"
+              className={`-mb-px border-b-2 px-2 py-0.5 text-[10px] font-medium transition ${
+                pastView === 'total'
+                  ? 'border-emerald-400 text-white'
+                  : 'border-transparent text-white/50 hover:text-white/80'
+              }`}
+              onClick={() => setPastViewPersisted('total')}
+            >
+              Total
+            </button>
+            <button
+              type="button"
+              className={`-mb-px border-b-2 px-2 py-0.5 text-[10px] font-medium transition ${
+                pastView === 'positions'
+                  ? 'border-emerald-400 text-white'
+                  : 'border-transparent text-white/50 hover:text-white/80'
+              }`}
+              onClick={() => setPastViewPersisted('positions')}
+            >
+              Positions
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {point.isActual && pastView === 'total' ? (
         <p className="mt-1 text-[10px] text-amber-300/80">
-          Year-end actual is a single total — no per-position split.
+          Year-end actual is a single total — no per-position split stored.
         </p>
+      ) : null}
+
+      {scaledPast ? (
+        <div className="mt-1 space-y-0.5 text-[10px] text-white/55">
+          <p>
+            Slices use your <span className="text-white/75">current positions</span> mix,
+            scaled to this year&apos;s recorded total — not a historical split.
+          </p>
+          {Math.abs(scaledPast.gapToRecorded) >= 0.005 ? (
+            <p className="text-amber-300/85">
+              Today&apos;s live book totals{' '}
+              <span className="tabular-nums text-white/80">
+                {formatMoney(scaledPast.nowTotal, currency)}
+              </span>
+              ; recorded {point.yearLabel} was{' '}
+              <span className="tabular-nums text-white/80">
+                {formatMoney(total, currency)}
+              </span>{' '}
+              (
+              <span className="tabular-nums">
+                {formatMoney(scaledPast.gapToRecorded, currency)}
+              </span>{' '}
+              difference before scaling).
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       {targetStep ? (
@@ -427,7 +522,7 @@ export function PortfolioYearDetail({
                   <th className="py-0.5 pr-3 font-medium">Position</th>
                   <th className="py-0.5 pr-3 text-right font-medium">Shares</th>
                   <th className="py-0.5 pr-3 text-right font-medium">
-                    {point.isNow ? 'Price' : 'Projected'}
+                    {point.isNow || scaledPast ? 'Price' : 'Projected'}
                   </th>
                   <th className="py-0.5 pr-3 text-right font-medium">
                     <button
@@ -477,7 +572,12 @@ export function PortfolioYearDetail({
                       {r.shares != null ? r.shares : '—'}
                     </td>
                     <td className="py-0.5 pr-3 text-right tabular-nums text-white/70">
-                      {formatSharePrice(rowPrice(r), currency)}
+                      {formatSharePrice(
+                        scaledPast
+                          ? rowPrice(nowRowByKey.get(r.key) ?? r)
+                          : rowPrice(r),
+                        currency,
+                      )}
                     </td>
                     <td className="py-0.5 pr-3 text-right tabular-nums">
                       {formatMoney(r.value, currency)}

@@ -6,6 +6,7 @@ import {
   cashAtYear,
   cashFromDeposits,
   depositContributionTowardCash,
+  duplicateSurplusDepositKeys,
   clonePortfolio,
   compoundWithGrowthAndDeposits,
   computeHoldingValues,
@@ -985,7 +986,9 @@ describe('already deposited', () => {
     }
     expect(depositContributionTowardCash(d, 2026, 2026)).toBe(12_000)
     expect(depositContributionTowardCash(d, 2027, 2026)).toBe(12_000)
-    expect(depositContributionTowardCash({ ...d, year: 2025 }, 2026, 2026)).toBe(20_000)
+    expect(depositContributionTowardCash(d, 2027, 2027)).toBe(0)
+    expect(depositContributionTowardCash({ ...d, year: 2025 }, 2026, 2027)).toBe(20_000)
+    expect(depositContributionTowardCash({ ...d, year: 2025 }, 2026, 2026)).toBe(0)
   })
 
   it('cashFromDeposits does not double-count already deposited into opening', () => {
@@ -1004,6 +1007,77 @@ describe('already deposited', () => {
     // Opening 50k + remaining 12k = 62k (not 70k)
     expect(cashFromDeposits(p, 2026, 2026)).toBe(62_000)
     expect(cashAtYear(p, 2026, [], 2026)).toBe(62_000)
+  })
+
+  it('current calendar year 2027: Budget inflow not added twice when opening already includes it', () => {
+    const currentYear = 2027
+    const budgetInflowUsd = 20_000
+    const p = basePortfolio({
+      deposits: [
+        newOpeningDeposit(50_000 + budgetInflowUsd, currentYear),
+        {
+          id: 'budget-2027',
+          year: currentYear,
+          amount: budgetInflowUsd,
+          source: 'fixed',
+          alreadyDeposited: budgetInflowUsd,
+        },
+      ],
+    })
+    expect(portfolioNowUsd(p, [], currentYear)).toBe(70_000)
+    expect(cashFromDeposits(p, currentYear, currentYear)).toBe(70_000)
+    expect(cashAtYear(p, currentYear, [], currentYear)).toBe(70_000)
+  })
+
+  it('flags duplicate surplus deposits for the same year and Budget scenario', () => {
+    const p = basePortfolio({
+      deposits: [
+        newOpeningDeposit(10_000, 2027),
+        {
+          id: 'a',
+          year: 2027,
+          amount: 0,
+          source: 'surplus',
+          surplusScenarioId: 'budget-1',
+          surplusPercent: 50,
+        },
+        {
+          id: 'b',
+          year: 2027,
+          amount: 0,
+          source: 'surplus',
+          surplusScenarioId: 'budget-1',
+          surplusPercent: 100,
+        },
+      ],
+    })
+    expect(duplicateSurplusDepositKeys(p)).toEqual([
+      { year: 2027, surplusScenarioId: 'budget-1' },
+    ])
+  })
+
+  it('prior-year deposit rows do not inflate current-year column after year rollover', () => {
+    const currentYear = 2027
+    const p = basePortfolio({
+      deposits: [
+        newOpeningDeposit(62_000, currentYear),
+        {
+          id: 'plan-2026',
+          year: 2026,
+          amount: 20_000,
+          alreadyDeposited: 8_000,
+        },
+        {
+          id: 'budget-2027',
+          year: currentYear,
+          amount: 15_000,
+          source: 'fixed',
+        },
+      ],
+    })
+    // Opening reflects end-of-2026 cash; only 2027 plan should add on the 2027 column.
+    expect(cashFromDeposits(p, currentYear, currentYear)).toBe(62_000 + 15_000)
+    expect(portfolioNowUsd(p, [], currentYear)).toBe(62_000)
   })
 })
 

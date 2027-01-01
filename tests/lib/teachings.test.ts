@@ -88,6 +88,7 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.cash')?.body).toContain('Current cash (Cash tab)')
     expect(getGuide('portfolio.cash')?.body).toContain('Missing budget scenario')
     expect(getGuide('portfolio.cash')?.body).toContain('Mo')
+    expect(getGuide('portfolio.cash')?.body).toContain('Already deposited')
     expect(getGuide('portfolio.chart')?.body).toContain('15th')
     expect(getGuide('portfolio.chart')?.body).toContain('floating panel')
     expect(getGuide('portfolio.chart')?.body).toContain('Optimistic')
@@ -97,6 +98,9 @@ describe('teachings registry', () => {
     expect(getGuide('portfolio.chart')?.body).toContain('**End**')
     expect(getGuide('portfolio.chart')?.body).toContain('prior year')
     expect(getGuide('portfolio.chart')?.body).toContain('**auto**')
+    expect(getGuide('portfolio.chart')?.body).toContain('Total')
+    expect(getGuide('portfolio.chart')?.body).toContain('Positions')
+    expect(getGuide('portfolio.chart')?.body).toContain('not a historical allocation')
     expect(getGuide('portfolio.positions')?.body).toContain('Units held')
     expect(getGuide('portfolio.performance')?.body).toContain('Whole portfolio')
     expect(getGuide('portfolio.performance')?.body).toContain('TWR')
@@ -209,6 +213,9 @@ describe('teachings registry', () => {
       'savings.actuals',
       'savings.progression',
     ])
+    const progression = getGuide('savings.progression')
+    expect(progression?.body).toContain('largest to smallest')
+    expect(progression?.body).toContain('square swatch')
   })
 
   it('exposes ready Overview guides for page and sub-features', () => {

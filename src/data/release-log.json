@@ -1,5 +1,15 @@
 [
   {
+    "releasedAt": "2027-01-01",
+    "prodSha": null,
+    "pending": true,
+    "headline": "Portfolio cash rollover, past-year toggle, Savings tooltip",
+    "notes": [
+      "Portfolio stops double-counting prior-year planned deposits in the current year after rollover, and warns when duplicate % surplus rows share the same year and Budget scenario.",
+      "Past-year Portfolio detail adds a Total/Positions toggle; Savings Projection tooltips sort high to low with square swatches that match the legend."
+    ]
+  },
+  {
     "releasedAt": "2026-12-31",
     "prodSha": "7ff1ccdb0dff7c2678935f6f8437b249284fdd9a",
     "headline": "Feedback: optional notify email and ticket numbers",

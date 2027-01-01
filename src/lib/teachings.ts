@@ -550,6 +550,8 @@ Enter **CHF 15,000** for **Cash** on **2024-12**. Budget **Monthly** for **2025*
 
 Stacked area of every account on the same timeline as the table — past actuals plus forward projection.
 
+Hover a column: account rows sort **largest to smallest**; each label shows a square swatch in the same color as the legend (zero balances are omitted).
+
 > Monthly detail is not edited here; use **Actuals** or **History** for month-by-month balances.
 
 ## How to interpret
@@ -997,6 +999,19 @@ Optional right-axis overlays:
 
 Past years use **Actuals → Portfolio value** (last month in each year). **Now** is the live book; future bars follow projections, deposits, and actions.
 
+Click a past year bar to open the detail panel below the chart.
+
+### Past year detail (Total / Positions)
+
+Recorded actuals are a **single year-end total** per year — the app does not store how value was split across holdings in that past year.
+
+- **Total** (default) — one portfolio sum; no per-position breakdown
+- **Positions** — pie and table use your **current (Now) positions** mix, **scaled** to that year’s recorded total
+
+> **Positions** on a past year is an estimate only — not a historical allocation. When today’s live book total differs from that year’s recorded total, the panel shows the gap before scaling.
+
+Your **Total** / **Positions** choice is remembered across reloads (same pattern as other chart toggles).
+
 ### Value by year
 
 Grid of year columns for holdings, **Cash**, and totals.
@@ -1097,6 +1112,8 @@ In **Settings → Portfolio cash**, choose **Separate per portfolio** (default) 
 Shared mode shows: **Same cash plan for every portfolio.**
 
 Columns show plan vs already deposited vs **Cash after** that year.
+
+> **Already deposited** on the current calendar year — portion of that row’s plan already inside **opening cash** (common for Budget surplus received early). The **Chart** / value table **Now** column uses opening only; the current year’s **Cash** column adds the **remainder** (planned minus already). After year rollover, older deposit rows stay for history but no longer add to today’s year columns — keep **opening cash** in sync instead.
 
 > Sale proceeds from **Positions** land in cash; buys spend cash in their action year.
 
