@@ -209,6 +209,9 @@ describe('teachings registry', () => {
       'savings.actuals',
       'savings.progression',
     ])
+    const progression = getGuide('savings.progression')
+    expect(progression?.body).toContain('largest to smallest')
+    expect(progression?.body).toContain('square swatch')
   })
 
   it('exposes ready Overview guides for page and sub-features', () => {

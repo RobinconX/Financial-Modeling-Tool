@@ -550,6 +550,8 @@ Enter **CHF 15,000** for **Cash** on **2024-12**. Budget **Monthly** for **2025*
 
 Stacked area of every account on the same timeline as the table — past actuals plus forward projection.
 
+Hover a column: account rows sort **largest to smallest**; each label shows a square swatch in the same color as the legend (zero balances are omitted).
+
 > Monthly detail is not edited here; use **Actuals** or **History** for month-by-month balances.
 
 ## How to interpret
